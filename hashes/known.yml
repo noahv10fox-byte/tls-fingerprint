@@ -1,0 +1,61 @@
+# Known TLS fingerprints for C2 families.
+#
+# Every entry needs a `family` and at least one of `ja3`, `ja3s` or `ja4`.
+# An entry matches a flow only when every fingerprint the entry declares
+# matches (ja3 AND ja3s AND ja4). Leave out the fields you do not know.
+#
+# The file is a small YAML subset: `key: value` lines, `- ` list items,
+# `#` comments and quoted strings. No nested maps, anchors or block scalars.
+#
+# These hashes are public indicators taken from the sources noted per entry.
+# They are examples, not a complete or authoritative list. A match is a lead,
+# not a proof: legitimate software can share a fingerprint with malware.
+
+families:
+  # Cobalt Strike Beacon uses the Windows socket stack, so its JA3 is the
+  # same as any other Windows program. It is the JA3S of the team server that
+  # is more specific.
+  - family: Cobalt Strike Beacon (domain)
+    ja3: a0e9f5d64349fb13191bc781f81f42e1
+    source: https://engineering.salesforce.com/tls-fingerprinting-with-ja3-and-ja3s-247362855967
+    note: Beacon connecting to a domain, seen in many DFIR Report cases.
+
+  - family: Cobalt Strike Beacon (IP address)
+    ja3: 72a589da586844d7f0818ce684948eea
+    source: https://engineering.salesforce.com/tls-fingerprinting-with-ja3-and-ja3s-247362855967
+    note: Same socket without SNI, so the destination is an IP address.
+
+  - family: Cobalt Strike Team Server (default profile)
+    ja3s: ae4edc6faf64d08308082ad26be60767
+    source: https://thedfirreport.com/2023/09/25/from-screenconnect-to-hive-ransomware-in-61-hours
+    note: Default team server response to a beacon.
+
+  - family: Cobalt Strike Team Server (alternate)
+    ja3s: b742b407517bac9536a77a7b0fee28e9
+    source: https://github.com/ByteSecLabs/ja3-ja3s-combo/blob/master/master-list.txt
+    note: Listed as the Cobalt Strike JA3S in the ja3-ja3s-combo list.
+
+  - family: TrickBot
+    ja3: 6734f37431670b3ab4292b8f60f29984
+    ja3s: 623de93db17d313345d7ea481e7443cf
+    source: https://engineering.salesforce.com/tls-fingerprinting-with-ja3-and-ja3s-247362855967
+    note: Client and C2 server pair from the Salesforce JA3 announcement.
+
+  - family: Emotet
+    ja3: 4d7a28d6f2263ed61de88ca66eb011e3
+    ja3s: 80b3a14bccc8598a1f3bbe83e71f735f
+    source: https://engineering.salesforce.com/tls-fingerprinting-with-ja3-and-ja3s-247362855967
+    note: Client and C2 server pair from the Salesforce JA3 announcement.
+
+  - family: BumbleBee
+    ja3: 0c9457ab6f0d6a14fc8a3d1d149547fb
+    source: https://www.darktrace.com/blog/from-bumblebee-to-cobalt-strike-steps-of-a-bumblebee-intrusion
+    note: BumbleBee loader with no SNI in the ClientHello.
+
+  # A made-up entry that matches tests/pcaps/clienthello_sni.pcap, so the
+  # --hashfile option can be tried without real malicious traffic.
+  - family: Example family (demo)
+    ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5
+    ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac
+    source: this repository, tests/pcaps/clienthello_sni.pcap
+    note: Invented for the demo; not a real C2 family.
