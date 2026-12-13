@@ -18,7 +18,7 @@ EXIT_OK = 0
 EXIT_MATCH = 1
 EXIT_ERROR = 2
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 CSV_COLUMNS = (
     "src_ip",
@@ -31,6 +31,7 @@ CSV_COLUMNS = (
     "ja3",
     "ja3s",
     "ja4",
+    "ja4s",
     "session_ticket_size",
     "syn_to_client_hello_ms",
     "families",
@@ -193,6 +194,7 @@ def render_text(path: str, flow_list: list[Flow], *, hash_labels: bool) -> str:
         lines.append(f"  ja3: {flow.ja3 or '-'}")
         lines.append(f"  ja3s: {flow.ja3s or '-'}")
         lines.append(f"  ja4: {flow.ja4 or '-'}")
+        lines.append(f"  ja4s: {flow.ja4s or '-'}")
         lines.append(f"  alpn: {flow.alpn or '-'}")
         lines.append(f"  session_ticket_size: {_empty(flow.session_ticket_size)}")
         lines.append(f"  syn_to_client_hello_ms: {_empty(flow.syn_to_client_hello_ms)}")
@@ -223,6 +225,7 @@ def render_csv(flow_list: list[Flow]) -> str:
                 flow.ja3 or "",
                 flow.ja3s or "",
                 flow.ja4 or "",
+                flow.ja4s or "",
                 "" if flow.session_ticket_size is None else flow.session_ticket_size,
                 "" if flow.syn_to_client_hello_ms is None else f"{flow.syn_to_client_hello_ms:.3f}",
                 "|".join(match.family for match in flow.matches),

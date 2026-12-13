@@ -30,6 +30,7 @@ class Flow:
     ja3: str | None = None
     ja3s: str | None = None
     ja4: str | None = None
+    ja4s: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
     syn_to_client_hello_ms: float | None = None
@@ -47,6 +48,7 @@ class Flow:
             "ja3": self.ja3,
             "ja3s": self.ja3s,
             "ja4": self.ja4,
+            "ja4s": self.ja4s,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
             "syn_to_client_hello_ms": self.syn_to_client_hello_ms,
@@ -214,6 +216,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         ja3=fingerprints.ja3(client) if client is not None else None,
         ja3s=fingerprints.ja3s(server) if server is not None else None,
         ja4=fingerprints.ja4(client) if client is not None else None,
+        ja4s=fingerprints.ja4s(server) if server is not None else None,
         alpn=alpn,
         session_ticket_size=ticket,
         syn_to_client_hello_ms=syn_to_hello,
@@ -250,7 +253,9 @@ def flows_from_packets(
         if flow is None:
             continue
         if known:
-            flow.matches = find_matches(known, ja3=flow.ja3, ja3s=flow.ja3s, ja4=flow.ja4)
+            flow.matches = find_matches(
+                known, ja3=flow.ja3, ja3s=flow.ja3s, ja4=flow.ja4, ja4s=flow.ja4s
+            )
         flows.append(flow)
     return flows
 

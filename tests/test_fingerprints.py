@@ -237,3 +237,9 @@ def test_fingerprints_of_the_corpus_files(
 
 def test_standard_ciphers_are_stable() -> None:
     assert standard_ciphers()[0] == 0x0A0A
+
+
+def test_ja4s_fingerprint() -> None:
+    flow_list = analyse_pcap(PCAPS / "serverhello.pcap")
+    assert len(flow_list) == 1
+    assert flow_list[0].ja4s == "t130200_1301_a56c5b993250"

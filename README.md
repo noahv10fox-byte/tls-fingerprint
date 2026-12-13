@@ -60,6 +60,7 @@ flow 1: 10.0.0.10:50000 -> 10.0.0.20:443
   ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5
   ja3s: fe475b69302a615dc799ca14fbee4f37
   ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac
+  ja4s: t130200_1301_a56c5b993250
   alpn: h2
   session_ticket_size: -
   syn_to_client_hello_ms: -
@@ -79,8 +80,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.2.0",
-  "schema_version": 1,
+  "version": "0.3.0",
+  "schema_version": 2,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -93,6 +94,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
       "ja3": "e0cbeb7cfa2cd2806d3d1f9e8f99b7a5",
       "ja3s": "fe475b69302a615dc799ca14fbee4f37",
       "ja4": "t13d1510h2_8daaf6152771_42e4ae2b70ac",
+      "ja4s": "t130200_1301_a56c5b993250",
       "alpn": "h2",
       "session_ticket_size": null,
       "syn_to_client_hello_ms": null,
@@ -111,9 +113,10 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-`schema_version` is `1`. These keys existed in v0.1.0 and keep their meaning:
+`schema_version` is `2`. v0.2.0 had `schema_version` 1; v0.3.0 adds `ja4s` to
+the flow object. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
-`ja3s`, `ja4`, `matches`. The other three flow fields are new, and the
+`ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
 fingerprints they accompany are unchanged.
 
 ### JSON flow fields
@@ -196,8 +199,8 @@ tls-fingerprint diff a.pcap b.pcap --format json
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.2.0",
-  "schema_version": 1,
+  "version": "0.3.0",
+  "schema_version": 2,
   "a": "a.pcap",
   "b": "b.pcap",
   "identical": false,
@@ -395,3 +398,9 @@ What this tool does not do, on purpose or not yet:
 
 
 MIT. See [LICENSE](LICENSE).
+
+- **JA4S is a server-response fingerprint, not an identity.** It changes with
+  the negotiated version, cipher, extension set and ALPN, so a server that
+  offers a different certificate chain or configuration can change its JA4S.
+  It does not see the certificate, the HTTP layer or the application payload,
+  and it cannot prove who runs the server.

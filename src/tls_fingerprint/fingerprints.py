@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 
-from .tls import ClientHello, ServerHello, is_grease
+from .tls import ClientHello, Hello, ServerHello, is_grease
 
 _VERSION_CODES: dict[int, str] = {
     0x0304: "13",
@@ -138,11 +138,25 @@ def ja4(hello: ClientHello) -> str:
     return f"{ja4_a(hello)}_{ja4_b(hello)}_{ja4_c(hello)}"
 
 
+def ja4s(hello: ServerHello) -> str:
+    """Full JA4S fingerprint of a ServerHello."""
+    version = _VERSION_CODES.get(hello.negotiated_version(), "00")
+    extensions = [value for value in hello.extension_types if not is_grease(value)]
+    ext_count = min(len(extensions), 99)
+    alpn = _alpn_code(hello)
+    cipher = f"{hello.cipher:04x}"
+    if not extensions:
+        ext_hash = EMPTY_JA4_HASH
+    else:
+        ext_hash = _sha256_prefix(",".join(f"{value:04x}" for value in extensions))
+    return f"t{version}{ext_count:02d}{alpn}_{cipher}_{ext_hash}"
+
+
 def _is_ascii_alnum(byte: int) -> bool:
     return 0x30 <= byte <= 0x39 or 0x41 <= byte <= 0x5A or 0x61 <= byte <= 0x7A
 
 
-def _alpn_code(hello: ClientHello) -> str:
+def _alpn_code(hello: Hello) -> str:
     values = hello.alpn_protocols()
     if not values or not values[0]:
         return "00"

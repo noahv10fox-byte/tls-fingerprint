@@ -26,8 +26,8 @@ from .errors import HashFileError
 
 _JA3_RE = re.compile(r"^[0-9a-f]{32}$")
 _JA4_RE = re.compile(r"^[0-9a-z]{10}_[0-9a-f]{12}_[0-9a-f]{12}$")
-_FINGERPRINT_FIELDS = ("ja3", "ja4", "ja3s")
-_KNOWN_FIELDS = {"family", "ja3", "ja3s", "ja4", "source", "note"}
+_FINGERPRINT_FIELDS = ("ja3", "ja3s", "ja4", "ja4s")
+_KNOWN_FIELDS = {"family", "ja3", "ja3s", "ja4", "ja4s", "source", "note"}
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class KnownHash:
     ja3: str | None = None
     ja3s: str | None = None
     ja4: str | None = None
+    ja4s: str | None = None
     source: str | None = None
     note: str | None = None
 
@@ -158,6 +159,7 @@ def _build(entry: dict[str, str], where: str) -> KnownHash:
         ja3=values["ja3"],
         ja3s=values["ja3s"],
         ja4=values["ja4"],
+        ja4s=values["ja4s"],
         source=entry.get("source"),
         note=entry.get("note"),
     )
@@ -169,9 +171,10 @@ def find_matches(
     ja3: str | None,
     ja3s: str | None,
     ja4: str | None,
+    ja4s: str | None = None,
 ) -> list[Match]:
     """Return every known entry whose fields all match the flow."""
-    actual = {"ja3": ja3, "ja3s": ja3s, "ja4": ja4}
+    actual = {"ja3": ja3, "ja3s": ja3s, "ja4": ja4, "ja4s": ja4s}
     matches: list[Match] = []
     for entry in known:
         fields = tuple(

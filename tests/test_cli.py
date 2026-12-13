@@ -31,6 +31,7 @@ FLOW_KEYS = [
     "ja3",
     "ja3s",
     "ja4",
+    "ja4s",
     "alpn",
     "session_ticket_size",
     "syn_to_client_hello_ms",
@@ -51,6 +52,7 @@ def _text_report(path: str, *, extra: list[str] | None = None) -> list[str]:
             "  ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5",
             "  ja3s: -",
             "  ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac",
+            "  ja4s: -",
             "  alpn: h2",
             "  session_ticket_size: -",
             "  syn_to_client_hello_ms: -",
@@ -94,7 +96,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
-    assert report["schema_version"] == 1
+    assert report["schema_version"] == 2
     assert report["pcap"] == path
     assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1
@@ -109,6 +111,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     assert flow["ja3"] == STANDARD_JA3
     assert flow["ja3s"] == SERVER_JA3S
     assert flow["ja4"] == STANDARD_JA4
+    assert flow["ja4s"] == "t130200_1301_a56c5b993250"
     assert flow["alpn"] == "h2"
     assert flow["session_ticket_size"] is None
     assert flow["syn_to_client_hello_ms"] is None
@@ -135,7 +138,7 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
     assert lines[0] == ",".join(CSV_COLUMNS)
     assert lines[1] == (
         f"10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,"
-        f"{STANDARD_JA3},{SERVER_JA3S},{STANDARD_JA4},,,"
+        f"{STANDARD_JA3},{SERVER_JA3S},{STANDARD_JA4},t130200_1301_a56c5b993250,,,"
     )
     assert len(lines) == 2
 
@@ -143,7 +146,7 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
 def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
     row = capsys.readouterr().out.splitlines()[1].split(",")
-    assert row[11] == "250.000"
+    assert row[12] == "250.000"
 
 
 def test_csv_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
