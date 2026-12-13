@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.4.0] - 2026-12-13
+
+### Added
+
+- JA4X server certificate fingerprint (`ja4x` field and `schema_version` 3),
+  computed from the first certificate of a TLS 1.2 (or otherwise clear)
+  handshake. Format `sha256(issuer OIDs)[:12]_sha256(subject OIDs)[:12]_sha256(extension OIDs)[:12]`.
+  `null` in TLS 1.3, where the certificate is encrypted, or when no
+  certificate is available.
+
 ## [v0.3.0] - 2026-12-13
 
 ### Added

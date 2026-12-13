@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import fingerprints, frames, pcap, tls
+from . import cert, fingerprints, frames, pcap, tls
 from .errors import TlsParseError
 from .hashfile import KnownHash, Match, find_matches
 
@@ -31,6 +31,7 @@ class Flow:
     ja3s: str | None = None
     ja4: str | None = None
     ja4s: str | None = None
+    ja4x: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
     syn_to_client_hello_ms: float | None = None
@@ -49,6 +50,7 @@ class Flow:
             "ja3s": self.ja3s,
             "ja4": self.ja4,
             "ja4s": self.ja4s,
+            "ja4x": self.ja4x,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
             "syn_to_client_hello_ms": self.syn_to_client_hello_ms,
@@ -200,6 +202,12 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         if ticket_data:
             ticket = len(ticket_data)
 
+    ja4x_value: str | None = None
+    if server_index is not None:
+        chain = cert.certificate_chain(connection.streams[server_index].head())
+        if chain:
+            ja4x_value = cert.ja4x(chain[0])
+
     syn_to_hello: float | None = None
     syn_time = connection.syn_times[client_index]
     first_payload = connection.streams[client_index].start_timestamp()
@@ -217,6 +225,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         ja3s=fingerprints.ja3s(server) if server is not None else None,
         ja4=fingerprints.ja4(client) if client is not None else None,
         ja4s=fingerprints.ja4s(server) if server is not None else None,
+        ja4x=ja4x_value,
         alpn=alpn,
         session_ticket_size=ticket,
         syn_to_client_hello_ms=syn_to_hello,

@@ -61,6 +61,7 @@ flow 1: 10.0.0.10:50000 -> 10.0.0.20:443
   ja3s: fe475b69302a615dc799ca14fbee4f37
   ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac
   ja4s: t130200_1301_a56c5b993250
+  ja4x: -
   alpn: h2
   session_ticket_size: -
   syn_to_client_hello_ms: -
@@ -80,8 +81,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.3.0",
-  "schema_version": 2,
+  "version": "0.4.0",
+  "schema_version": 3,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -95,6 +96,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
       "ja3s": "fe475b69302a615dc799ca14fbee4f37",
       "ja4": "t13d1510h2_8daaf6152771_42e4ae2b70ac",
       "ja4s": "t130200_1301_a56c5b993250",
+      "ja4x": null,
       "alpn": "h2",
       "session_ticket_size": null,
       "syn_to_client_hello_ms": null,
@@ -113,8 +115,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-`schema_version` is `2`. v0.2.0 had `schema_version` 1; v0.3.0 adds `ja4s` to
-the flow object. These keys keep their meaning:
+`schema_version` is `3`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
+v0.4.0 adds `ja4x` to the flow object. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
 fingerprints they accompany are unchanged.
@@ -134,6 +136,8 @@ Every flow object has the same keys, in this order.
 | `ja3` | string or null | JA3 of the ClientHello, 32 hex digits |
 | `ja3s` | string or null | JA3S of the ServerHello, 32 hex digits |
 | `ja4` | string or null | JA4 of the ClientHello, for example `t13d1510h2_8daaf6152771_42e4ae2b70ac` |
+| `ja4s` | string or null | JA4S of the ServerHello, for example `t130200_1301_a56c5b993250` |
+| `ja4x` | string or null | JA4X of the server certificate: `sha256(issuer)[:12]_sha256(subject)[:12]_sha256(extensions)[:12]`; `null` when the certificate is not visible (TLS 1.3) or absent |
 | `alpn` | string or null | ALPN protocol chosen by the server; if there is no ServerHello ALPN, the first protocol the client offered |
 | `session_ticket_size` | integer or null | Session ticket size in bytes: from a clear NewSessionTicket, else from a non-empty ClientHello `session_ticket` extension |
 | `syn_to_client_hello_ms` | number or null | Milliseconds between the client SYN and the first ClientHello byte, when both are in the capture; 3 decimals |
@@ -161,6 +165,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format csv
 | `ja3` | text | JA3 hex digest |
 | `ja3s` | text | JA3S hex digest |
 | `ja4` | text | JA4 fingerprint |
+| `ja4s` | text | JA4S fingerprint |
+| `ja4x` | text | JA4X fingerprint of the server certificate |
 | `session_ticket_size` | number | Session ticket size in bytes |
 | `syn_to_client_hello_ms` | number | Handshake delay in milliseconds, 3 decimals |
 | `families` | text | Matching families joined by `|`; empty without a match |
@@ -169,7 +175,7 @@ Example:
 
 ```text
 src_ip,src_port,dst_ip,dst_port,tls_version,sni,alpn,ja3,ja3s,ja4,session_ticket_size,syn_to_client_hello_ms,families
-10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,e0cbeb7cfa2cd2806d3d1f9e8f99b7a5,fe475b69302a615dc799ca14fbee4f37,t13d1510h2_8daaf6152771_42e4ae2b70ac,,,
+10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,e0cbeb7cfa2cd2806d3d1f9e8f99b7a5,fe475b69302a615dc799ca14fbee4f37,t13d1510h2_8daaf6152771_42e4ae2b70ac,t130200_1301_a56c5b993250,,,,
 ```
 
 ### Diff two captures
@@ -199,8 +205,8 @@ tls-fingerprint diff a.pcap b.pcap --format json
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.3.0",
-  "schema_version": 2,
+  "version": "0.4.0",
+  "schema_version": 3,
   "a": "a.pcap",
   "b": "b.pcap",
   "identical": false,
