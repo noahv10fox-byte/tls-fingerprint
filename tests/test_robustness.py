@@ -120,3 +120,30 @@ def test_corrupt_pcapng_exits_2_without_traceback(
     assert captured.out == ""
     assert captured.err.startswith("tls-fingerprint: error: ")
     assert "Traceback" not in captured.err
+
+
+def test_retransmitted_client_hello_does_not_duplicate_flow(tmp_path: Path) -> None:
+    from pcap_builder import client_frame, pcap_file, standard_client_hello
+    from tls_fingerprint.flows import analyse_pcap
+
+    hello = standard_client_hello()
+    data = pcap_file([client_frame(hello), client_frame(hello, ip_id=2)])
+    path = tmp_path / "retransmit.pcap"
+    path.write_bytes(data)
+    flows = analyse_pcap(str(path))
+    assert len(flows) == 1
+
+
+def test_client_hello_without_extensions_gives_valid_fingerprint(tmp_path: Path) -> None:
+    from pcap_builder import client_frame, client_hello, pcap_file, standard_ciphers
+    from tls_fingerprint.flows import analyse_pcap
+
+    hello = client_hello(ciphers=standard_ciphers(), extensions=[])
+    data = pcap_file([client_frame(hello)])
+    path = tmp_path / "noext.pcap"
+    path.write_bytes(data)
+    flows = analyse_pcap(str(path))
+    assert len(flows) == 1
+    assert flows[0].ja3 is not None
+    assert flows[0].ja4 is not None
+    assert flows[0].sni is None

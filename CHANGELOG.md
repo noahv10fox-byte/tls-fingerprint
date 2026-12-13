@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [v0.2.0] - 2026-12-13
+
+### Added
+- `tls-fingerprint diff <a.pcap> <b.pcap>`: compare the fingerprints of two
+  captures and report only what changed (JA3 added/removed, SNI added/removed,
+  ALPN added/removed). Text and `--format json`; exit 0 if identical, 1 if
+  there are differences, 2 if a file cannot be read.
+- `.github/workflows/release.yml`: tag `v*` builds wheel + sdist and publishes
+  them to the GitHub release.
+- Robustness: a retransmitted ClientHello does not duplicate the flow; a
+  ClientHello without extensions yields a valid fingerprint with empty lists;
+  a file that is not a pcap exits 2 with a clear message.
+
+### Changed
+- Version bumped to 0.2.0.
+
+## [v0.1.0] - 2026-12-12
+
+### Added
+- JA3, JA3S and JA4 fingerprints from pcap and pcapng files.
+- `pcap` command with text, JSON and CSV output.
+- Known-hashes matching via a small YAML subset.
+PY

@@ -25,6 +25,7 @@ python -m pip install -e ".[dev]"
 
 ```
 tls-fingerprint pcap <file> [--format text|json|csv] [--hashfile hashes/known.yml]
+tls-fingerprint diff <a.pcap> <b.pcap> [--format text|json]
 ```
 
 ```sh
@@ -32,6 +33,8 @@ tls-fingerprint pcap capture.pcap
 tls-fingerprint pcap capture.pcap --format json
 tls-fingerprint pcap capture.pcap --format csv
 tls-fingerprint pcap capture.pcap --hashfile hashes/known.yml
+tls-fingerprint diff a.pcap b.pcap
+tls-fingerprint diff a.pcap b.pcap --format json
 ```
 
 The file may be a classic pcap or a pcapng file. The format is detected from
@@ -76,7 +79,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "schema_version": 1,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
@@ -166,7 +169,50 @@ src_ip,src_port,dst_ip,dst_port,tls_version,sni,alpn,ja3,ja3s,ja4,session_ticket
 10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,e0cbeb7cfa2cd2806d3d1f9e8f99b7a5,fe475b69302a615dc799ca14fbee4f37,t13d1510h2_8daaf6152771_42e4ae2b70ac,,,
 ```
 
+### Diff two captures
+
+`tls-fingerprint diff a.pcap b.pcap` compares the fingerprints of two captures
+and prints only what changed: JA3 added or removed, SNI added or removed, ALPN
+added or removed. Exit code `0` when the two captures are identical, `1` when
+there is at least one difference, `2` when a file cannot be read.
+
+```sh
+tls-fingerprint diff a.pcap b.pcap
+```
+
+```text
+diff: a.pcap vs b.pcap
+  ja3 added: e67617bd2828ec61c5938276a1cc5191
+  sni added: fourth.test
+  sni added: third.test
+  sni removed: other.test
+  alpn removed: http/1.1
+```
+
+```sh
+tls-fingerprint diff a.pcap b.pcap --format json
+```
+
+```json
+{
+  "tool": "tls-fingerprint",
+  "version": "0.2.0",
+  "schema_version": 1,
+  "a": "a.pcap",
+  "b": "b.pcap",
+  "identical": false,
+  "ja3": {"added": ["e67617bd2828ec61c5938276a1cc5191"], "removed": []},
+  "sni": {"added": ["fourth.test", "third.test"], "removed": ["other.test"]},
+  "alpn": {"added": [], "removed": ["http/1.1"]}
+}
+```
+
+The comparison is set-based: a fingerprint present in one capture and absent
+from the other is reported. Flows are not paired between captures, so a
+retransmitted ClientHello does not create a duplicate flow.
+
 ### Exit codes
+
 
 | Code | Meaning |
 | --- | --- |
@@ -336,6 +382,16 @@ What this tool does not do, on purpose or not yet:
 - **A match is a lead, not a verdict.** JA3 is easy to imitate and legitimate
   software shares fingerprints with malware; combine it with other evidence.
 
+## Publicar una versión
+
+1. Update the version in `pyproject.toml` and `src/tls_fingerprint/__init__.py`.
+2. Add a section to `CHANGELOG.md`.
+3. Commit and push to `main`.
+4. Create and push a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+5. The `release.yml` workflow checks that the tag matches `pyproject.toml`,
+   builds wheel and sdist, and uploads them to the GitHub release.
+
 ## License
+
 
 MIT. See [LICENSE](LICENSE).

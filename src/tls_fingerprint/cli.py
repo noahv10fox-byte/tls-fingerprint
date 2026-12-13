@@ -62,6 +62,19 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="known-hashes file (small YAML subset) used to label matching families",
     )
+    diff_parser = subparsers.add_parser(
+        "diff",
+        help="compare the fingerprints of two captures",
+        description="Compare the fingerprints of two capture files.",
+    )
+    diff_parser.add_argument("a", metavar="A", help="first capture file")
+    diff_parser.add_argument("b", metavar="B", help="second capture file")
+    diff_parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="output format (default: text)",
+    )
     return parser
 
 
@@ -72,6 +85,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "pcap":
             return _run_pcap(args)
+        if args.command == "diff":
+            return _run_diff(args)
     except TlsFingerprintError as exc:
         print(f"tls-fingerprint: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -103,6 +118,60 @@ def _run_pcap(args: argparse.Namespace) -> int:
 
     has_match = any(flow.matches for flow in analysis.flows)
     return EXIT_MATCH if has_match else EXIT_OK
+
+
+def _collect_values(flows: list[Flow], attr: str) -> list[str]:
+    values = {getattr(flow, attr) for flow in flows}
+    values.discard(None)
+    return sorted(values)
+
+
+def _run_diff(args: argparse.Namespace) -> int:
+    analysis_a = analyse(args.a)
+    analysis_b = analyse(args.b)
+    flows_a = analysis_a.flows
+    flows_b = analysis_b.flows
+
+    for warning in analysis_a.warnings:
+        print("tls-fingerprint: warning: " + warning, file=sys.stderr)
+    for warning in analysis_b.warnings:
+        print("tls-fingerprint: warning: " + warning, file=sys.stderr)
+
+    attrs = ("ja3", "sni", "alpn")
+    set_a = {attr: set(_collect_values(flows_a, attr)) for attr in attrs}
+    set_b = {attr: set(_collect_values(flows_b, attr)) for attr in attrs}
+
+    added = {attr: sorted(set_b[attr] - set_a[attr]) for attr in attrs}
+    removed = {attr: sorted(set_a[attr] - set_b[attr]) for attr in attrs}
+
+    has_diff = any(added[attr] or removed[attr] for attr in attrs)
+
+    if args.format == "json":
+        payload = {
+            "tool": "tls-fingerprint",
+            "version": __version__,
+            "schema_version": SCHEMA_VERSION,
+            "a": str(args.a),
+            "b": str(args.b),
+            "identical": not has_diff,
+            "ja3": {"added": added["ja3"], "removed": removed["ja3"]},
+            "sni": {"added": added["sni"], "removed": removed["sni"]},
+            "alpn": {"added": added["alpn"], "removed": removed["alpn"]},
+        }
+        json.dump(payload, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+    else:
+        lines = ["diff: " + str(args.a) + " vs " + str(args.b)]
+        for label, key in (("ja3", "ja3"), ("sni", "sni"), ("alpn", "alpn")):
+            for value in added[key]:
+                lines.append("  " + label + " added: " + str(value))
+            for value in removed[key]:
+                lines.append("  " + label + " removed: " + str(value))
+        if not has_diff:
+            lines.append("  no differences")
+        sys.stdout.write("\n".join(lines) + "\n")
+
+    return 0 if not has_diff else 1
 
 
 def render_text(path: str, flow_list: list[Flow], *, hash_labels: bool) -> str:
