@@ -1,17 +1,17 @@
 # tls-fingerprint
 
-JA3, JA3S and JA4 TLS fingerprints from pcap files in pure Python, with C2
-family matching.
+JA3, JA3S and JA4 TLS fingerprints from pcap and pcapng files in pure Python,
+with C2 family matching.
 
-The tool reads a classic pcap file, finds every TLS handshake, and prints the
-client and server fingerprints of each conversation. Optionally it compares
-them with a list of known fingerprints and names the matching family.
+The tool reads a capture file, finds every TLS handshake, and prints the client
+and server fingerprints of each conversation. Optionally it compares them with
+a list of known fingerprints and names the matching family.
 
 - No dependencies. Python 3.10 or newer, standard library only.
-- Own pcap parser, both byte orders.
+- Own pcap and pcapng readers, both byte orders.
 - Own ClientHello and ServerHello parser.
-- Stable text and JSON output, useful exit codes.
-- Test corpus of hand-built pcaps and exact expected fingerprints.
+- Stable text, JSON and CSV output, useful exit codes.
+- Test corpus of hand-built captures and exact expected fingerprints.
 
 ## Install
 
@@ -24,14 +24,18 @@ python -m pip install -e ".[dev]"
 ## Usage
 
 ```
-tls-fingerprint pcap <file.pcap> [--format text|json] [--hashfile hashes/known.yml]
+tls-fingerprint pcap <file> [--format text|json|csv] [--hashfile hashes/known.yml]
 ```
 
 ```sh
 tls-fingerprint pcap capture.pcap
 tls-fingerprint pcap capture.pcap --format json
+tls-fingerprint pcap capture.pcap --format csv
 tls-fingerprint pcap capture.pcap --hashfile hashes/known.yml
 ```
+
+The file may be a classic pcap or a pcapng file. The format is detected from
+the first four bytes.
 
 ### Example: text output
 
@@ -53,11 +57,15 @@ flow 1: 10.0.0.10:50000 -> 10.0.0.20:443
   ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5
   ja3s: fe475b69302a615dc799ca14fbee4f37
   ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac
+  alpn: h2
+  session_ticket_size: -
+  syn_to_client_hello_ms: -
   match: Example family (demo) (via ja3, ja4)
 ```
 
 `-` means the value is not available for that flow: a ServerHello-only flow
-has no JA3 and no JA4, a ClientHello-only flow has no JA3S.
+has no JA3 and no JA4, a ClientHello-only flow has no JA3S, and a capture
+without a SYN has no handshake delay.
 
 ### Example: JSON output
 
@@ -69,6 +77,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 {
   "tool": "tls-fingerprint",
   "version": "0.1.0",
+  "schema_version": 1,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -81,6 +90,9 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
       "ja3": "e0cbeb7cfa2cd2806d3d1f9e8f99b7a5",
       "ja3s": "fe475b69302a615dc799ca14fbee4f37",
       "ja4": "t13d1510h2_8daaf6152771_42e4ae2b70ac",
+      "alpn": "h2",
+      "session_ticket_size": null,
+      "syn_to_client_hello_ms": null,
       "matches": [
         {
           "family": "Example family (demo)",
@@ -96,9 +108,63 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-Every flow object always has the same ten keys, in that order. `sni` is
-`null` when the client sent no server name. `matches` is `[]` without
-`--hashfile`, and `fields` lists which fingerprints matched.
+`schema_version` is `1`. These keys existed in v0.1.0 and keep their meaning:
+`src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
+`ja3s`, `ja4`, `matches`. The other three flow fields are new, and the
+fingerprints they accompany are unchanged.
+
+### JSON flow fields
+
+Every flow object has the same keys, in this order.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `src_ip` | string | Client address |
+| `src_port` | integer | Client port |
+| `dst_ip` | string | Server address |
+| `dst_port` | integer | Server port |
+| `tls_version` | string or null | Negotiated version: the ServerHello choice, else the highest version the client offered. Example: `TLS 1.3` |
+| `sni` | string or null | Server name exactly as the client sent it, not lowercased or stripped |
+| `ja3` | string or null | JA3 of the ClientHello, 32 hex digits |
+| `ja3s` | string or null | JA3S of the ServerHello, 32 hex digits |
+| `ja4` | string or null | JA4 of the ClientHello, for example `t13d1510h2_8daaf6152771_42e4ae2b70ac` |
+| `alpn` | string or null | ALPN protocol chosen by the server; if there is no ServerHello ALPN, the first protocol the client offered |
+| `session_ticket_size` | integer or null | Session ticket size in bytes: from a clear NewSessionTicket, else from a non-empty ClientHello `session_ticket` extension |
+| `syn_to_client_hello_ms` | number or null | Milliseconds between the client SYN and the first ClientHello byte, when both are in the capture; 3 decimals |
+| `matches` | array | Known families that matched; `[]` without `--hashfile` |
+
+### CSV output
+
+`--format csv` writes one line per flow, plus a header line. The delimiter is
+a comma and the line ending is `\n`. Missing values are empty fields, so a
+spreadsheet imports them as blank cells.
+
+```sh
+tls-fingerprint pcap tests/pcaps/client_server.pcap --format csv
+```
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `src_ip` | text | Client address |
+| `src_port` | number | Client port |
+| `dst_ip` | text | Server address |
+| `dst_port` | number | Server port |
+| `tls_version` | text | Negotiated version, for example `TLS 1.3` |
+| `sni` | text | Server name as sent |
+| `alpn` | text | ALPN protocol, chosen or first offered |
+| `ja3` | text | JA3 hex digest |
+| `ja3s` | text | JA3S hex digest |
+| `ja4` | text | JA4 fingerprint |
+| `session_ticket_size` | number | Session ticket size in bytes |
+| `syn_to_client_hello_ms` | number | Handshake delay in milliseconds, 3 decimals |
+| `families` | text | Matching families joined by `|`; empty without a match |
+
+Example:
+
+```text
+src_ip,src_port,dst_ip,dst_port,tls_version,sni,alpn,ja3,ja3s,ja4,session_ticket_size,syn_to_client_hello_ms,families
+10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,e0cbeb7cfa2cd2806d3d1f9e8f99b7a5,fe475b69302a615dc799ca14fbee4f37,t13d1510h2_8daaf6152771_42e4ae2b70ac,,,
+```
 
 ### Exit codes
 
@@ -106,7 +172,7 @@ Every flow object always has the same ten keys, in that order. `sni` is
 | --- | --- |
 | 0 | Done, no fingerprint matched the known-hashes file |
 | 1 | Done, at least one flow matched |
-| 2 | The pcap or the known-hashes file cannot be read, or is corrupt |
+| 2 | The capture or the known-hashes file cannot be read, or is corrupt |
 
 Errors go to stderr and never print a Python traceback:
 
@@ -116,6 +182,11 @@ tls-fingerprint: error: tests/pcaps/truncated.pcap: truncated packet 1: record s
 $ echo $?
 2
 ```
+
+Warnings go to stderr too, as `tls-fingerprint: warning: ...`. They do not
+change the exit code. The pcapng reader warns about blocks it does not know,
+packets on an undefined interface, and interfaces with a link type that the
+tool cannot decode.
 
 ## How each fingerprint is computed
 
@@ -205,24 +276,39 @@ ubuntu-24.04. Coverage must stay at 85 % or more.
 The test corpus in `tests/pcaps/` is generated by `tests/tools/make_pcaps.py`
 from `tests/pcap_builder.py`. Every byte is written by hand, no capture is
 committed. `tests/test_corpus.py` fails if the files on disk differ from the
-builder.
+builder. One test builds a 50 MB capture at run time and fails if the run
+takes 10 seconds or more.
 
 ## Limits
 
 What this tool does not do, on purpose or not yet:
 
-- **pcapng is not supported.** The classic pcap format is required; the tool
-  says so and exits 2. Convert with `editcap -F pcap in.pcapng out.pcap`.
+- **pcapng, supported part:** section header blocks (SHB), interface
+  description blocks (IDB) with `if_tsresol`, enhanced packet blocks (EPB)
+  and simple packet blocks (SPB). Each interface keeps its own link type, and
+  several sections in one file are accepted. Not supported:
+  - name resolution blocks (NRB), interface statistics blocks (ISB),
+    decryption secrets blocks (DSB) and other options blocks are skipped with
+    a warning;
+  - the obsolete Packet Block (type 2) is skipped with a warning;
+  - SPB packets have no timestamp in the format, so they get timestamp 0 and
+    never produce `syn_to_client_hello_ms`;
+  - IDB options other than `if_tsresol` are ignored, so the default
+    microsecond resolution is used when it is absent.
 - **Link types:** Ethernet (1), raw IP (101), Linux cooked SLL (113),
-  IPv4 (228) and IPv6 (229). Any other link type is an error, not a silent
-  skip. 802.1Q and 802.1ad VLAN tags are handled.
+  IPv4 (228) and IPv6 (229). In a pcap, any other link type is an error. In a
+  pcapng, an interface with another link type gets a warning and its packets
+  are skipped. 802.1Q and 802.1ad VLAN tags are handled.
 - **No IP fragment reassembly.** Fragmented packets are skipped.
 - **No IPv6 extension headers.** A packet with a hop-by-hop, routing or
   fragment header is skipped.
+- **TCP options are skipped, not parsed.** The data offset is honoured, so
+  options such as timestamps or SACK do not break the payload.
 - **Only the start of each direction is used.** Up to 16 KiB of each TCP
-  direction, reassembled in sequence order; duplicate and out-of-order
-  segments are handled, but a capture that starts in the middle of a stream
-  loses that flow.
+  direction, sorted by sequence number, so two, three or more segments out of
+  order are joined. A gap in the middle stops the join. Sequence numbers that
+  wrap around are not handled, and a capture that starts in the middle of a
+  stream loses that flow.
 - **TLS must start at the first payload byte.** STARTTLS (SMTP, IMAP, FTP),
   HTTP `CONNECT` tunnels and proxies with a leading plaintext exchange are not
   handled.
@@ -231,14 +317,18 @@ What this tool does not do, on purpose or not yet:
 - **No decryption.** After the ServerHello everything is encrypted, so
   certificates, EncryptedExtensions and application data are not parsed. Only
   the first ClientHello and the first ServerHello of each direction are used.
+  A TLS 1.3 NewSessionTicket is encrypted, so `session_ticket_size` is then
+  `null` unless the ClientHello carried a resumption ticket.
 - **No SSLv2 ClientHello.** Only TLS 1.0 to 1.3 record and handshake framing.
 - **TLS 1.3 HelloRetryRequest** is a ServerHello with a special random; if it
   comes first, its JA3S and version are reported.
-- **A pcap without TLS is not an error.** The result is `flows: 0` and
+- **SNI is reported as sent.** It is not lowercased, trimmed or converted to
+  an IDN form. A non-UTF-8 host name is decoded with replacement characters.
+- **A capture without TLS is not an error.** The result is `flows: 0` and
   `no TLS flows found`, exit 0.
-- **A truncated file is an error.** A pcap that ends in the middle of a record
-  header or record body exits 2; a cut tail is common in real captures, so
-  trim it or accept the error.
+- **A truncated file is an error.** A capture that ends in the middle of a
+  record, a pcapng block or a block body exits 2; a cut tail is common in real
+  captures, so trim it or accept the error.
 - **The whole file is read into memory.** Fine for capture files of a few
   hundred megabytes, not for very large ones.
 - **Fingerprints are exact string hashes.** No fuzzy matching, no masking of

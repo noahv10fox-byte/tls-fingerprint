@@ -13,12 +13,14 @@ from .errors import TlsParseError
 CONTENT_TYPE_HANDSHAKE = 22
 HANDSHAKE_CLIENT_HELLO = 1
 HANDSHAKE_SERVER_HELLO = 2
+HANDSHAKE_NEW_SESSION_TICKET = 4
 
 EXT_SERVER_NAME = 0
 EXT_SUPPORTED_GROUPS = 10
 EXT_EC_POINT_FORMATS = 11
 EXT_SIGNATURE_ALGORITHMS = 13
 EXT_ALPN = 16
+EXT_SESSION_TICKET = 35
 EXT_SUPPORTED_VERSIONS = 43
 
 #: Longest handshake message we try to assemble. A ClientHello is much smaller.
@@ -148,6 +150,47 @@ class _Reader:
     @property
     def eof(self) -> bool:
         return self.pos >= len(self.data)
+
+
+def new_session_ticket_length(data: bytes) -> int | None:
+    """Ticket length of the first NewSessionTicket in a record stream.
+
+    Only TLS 1.2 and older send this message in clear. In TLS 1.3 it is
+    encrypted, so a TLS 1.3 stream returns ``None``.
+    """
+    buffer = bytearray()
+    offset = 0
+    while offset + 5 <= len(data):
+        if data[offset] != CONTENT_TYPE_HANDSHAKE:
+            return None
+        record_len = int.from_bytes(data[offset + 3 : offset + 5], "big")
+        end = offset + 5 + record_len
+        if end > len(data):
+            return None
+        buffer += data[offset + 5 : end]
+        offset = end
+        while len(buffer) >= 4:
+            message_len = int.from_bytes(buffer[1:4], "big")
+            if message_len > MAX_HANDSHAKE_LEN:
+                return None
+            if len(buffer) < 4 + message_len:
+                break
+            message_type = buffer[0]
+            body = bytes(buffer[4 : 4 + message_len])
+            if message_type == HANDSHAKE_NEW_SESSION_TICKET:
+                return _ticket_length(body)
+            del buffer[: 4 + message_len]
+    return None
+
+
+def _ticket_length(body: bytes) -> int | None:
+    """Ticket length from a TLS 1.2 NewSessionTicket body."""
+    if len(body) < 6:
+        return None
+    length = int.from_bytes(body[4:6], "big")
+    if 6 + length > len(body):
+        return None
+    return length
 
 
 def parse_handshake(data: bytes) -> ClientHello | ServerHello | None:

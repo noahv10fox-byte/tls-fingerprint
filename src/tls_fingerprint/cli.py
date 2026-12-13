@@ -3,37 +3,57 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import sys
 from collections.abc import Sequence
 
 from . import __version__
 from .errors import TlsFingerprintError
-from .flows import Flow, analyse_pcap
+from .flows import Flow, analyse
 from .hashfile import load_hashfile
 
 EXIT_OK = 0
 EXIT_MATCH = 1
 EXIT_ERROR = 2
 
+SCHEMA_VERSION = 1
+
+CSV_COLUMNS = (
+    "src_ip",
+    "src_port",
+    "dst_ip",
+    "dst_port",
+    "tls_version",
+    "sni",
+    "alpn",
+    "ja3",
+    "ja3s",
+    "ja4",
+    "session_ticket_size",
+    "syn_to_client_hello_ms",
+    "families",
+)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tls-fingerprint",
-        description="JA3, JA3S and JA4 TLS fingerprints from pcap files.",
+        description="JA3, JA3S and JA4 TLS fingerprints from pcap and pcapng files.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     pcap_parser = subparsers.add_parser(
         "pcap",
-        help="fingerprint every TLS flow of a pcap file",
-        description="Fingerprint every TLS flow of a pcap file.",
+        help="fingerprint every TLS flow of a capture file",
+        description="Fingerprint every TLS flow of a pcap or pcapng file.",
     )
-    pcap_parser.add_argument("pcap", metavar="PCAP", help="path of the pcap file")
+    pcap_parser.add_argument("pcap", metavar="PCAP", help="path of the pcap or pcapng file")
     pcap_parser.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "csv"),
         default="text",
         help="output format (default: text)",
     )
@@ -62,21 +82,26 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run_pcap(args: argparse.Namespace) -> int:
     known = load_hashfile(args.hashfile) if args.hashfile else None
-    flow_list = analyse_pcap(args.pcap, known)
+    analysis = analyse(args.pcap, known)
+    for warning in analysis.warnings:
+        print(f"tls-fingerprint: warning: {warning}", file=sys.stderr)
 
     if args.format == "json":
         payload = {
             "tool": "tls-fingerprint",
             "version": __version__,
+            "schema_version": SCHEMA_VERSION,
             "pcap": str(args.pcap),
-            "flows": [flow.as_dict() for flow in flow_list],
+            "flows": [flow.as_dict() for flow in analysis.flows],
         }
         json.dump(payload, sys.stdout, indent=2)
         sys.stdout.write("\n")
+    elif args.format == "csv":
+        sys.stdout.write(render_csv(analysis.flows))
     else:
-        sys.stdout.write(render_text(str(args.pcap), flow_list, hash_labels=known is not None))
+        sys.stdout.write(render_text(str(args.pcap), analysis.flows, hash_labels=known is not None))
 
-    has_match = any(flow.matches for flow in flow_list)
+    has_match = any(flow.matches for flow in analysis.flows)
     return EXIT_MATCH if has_match else EXIT_OK
 
 
@@ -99,6 +124,39 @@ def render_text(path: str, flow_list: list[Flow], *, hash_labels: bool) -> str:
         lines.append(f"  ja3: {flow.ja3 or '-'}")
         lines.append(f"  ja3s: {flow.ja3s or '-'}")
         lines.append(f"  ja4: {flow.ja4 or '-'}")
+        lines.append(f"  alpn: {flow.alpn or '-'}")
+        lines.append(f"  session_ticket_size: {_empty(flow.session_ticket_size)}")
+        lines.append(f"  syn_to_client_hello_ms: {_empty(flow.syn_to_client_hello_ms)}")
         for match in flow.matches:
             lines.append(f"  match: {match.family} (via {', '.join(match.fields)})")
     return "\n".join(lines) + "\n"
+
+
+def _empty(value: int | float | None) -> str:
+    return "-" if value is None else str(value)
+
+
+def render_csv(flow_list: list[Flow]) -> str:
+    """One line per flow, ready for a spreadsheet."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    for flow in flow_list:
+        writer.writerow(
+            [
+                flow.src_ip,
+                flow.src_port,
+                flow.dst_ip,
+                flow.dst_port,
+                flow.tls_version or "",
+                flow.sni or "",
+                flow.alpn or "",
+                flow.ja3 or "",
+                flow.ja3s or "",
+                flow.ja4 or "",
+                "" if flow.session_ticket_size is None else flow.session_ticket_size,
+                "" if flow.syn_to_client_hello_ms is None else f"{flow.syn_to_client_hello_ms:.3f}",
+                "|".join(match.family for match in flow.matches),
+            ]
+        )
+    return buffer.getvalue()

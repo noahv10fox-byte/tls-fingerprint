@@ -9,14 +9,33 @@ from pathlib import Path
 
 import pytest
 
-from tls_fingerprint import __version__
-from tls_fingerprint.cli import main
+from pcap_builder import build_all, pcapng_block, pcapng_file
+from tls_fingerprint import __version__, pcap
+from tls_fingerprint.cli import CSV_COLUMNS, main
 
 PCAPS = Path(__file__).parent / "pcaps"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 KNOWN = REPO_ROOT / "hashes" / "known.yml"
 
+STANDARD_JA3 = "e0cbeb7cfa2cd2806d3d1f9e8f99b7a5"
+STANDARD_JA4 = "t13d1510h2_8daaf6152771_42e4ae2b70ac"
 SERVER_JA3S = "fe475b69302a615dc799ca14fbee4f37"
+
+FLOW_KEYS = [
+    "src_ip",
+    "src_port",
+    "dst_ip",
+    "dst_port",
+    "tls_version",
+    "sni",
+    "ja3",
+    "ja3s",
+    "ja4",
+    "alpn",
+    "session_ticket_size",
+    "syn_to_client_hello_ms",
+    "matches",
+]
 
 
 def _text_report(path: str, *, extra: list[str] | None = None) -> list[str]:
@@ -32,6 +51,9 @@ def _text_report(path: str, *, extra: list[str] | None = None) -> list[str]:
             "  ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5",
             "  ja3s: -",
             "  ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac",
+            "  alpn: h2",
+            "  session_ticket_size: -",
+            "  syn_to_client_hello_ms: -",
         ]
     )
     return lines
@@ -50,6 +72,12 @@ def test_text_report_of_client_and_server(capsys: pytest.CaptureFixture[str]) ->
     assert f"  ja3s: {SERVER_JA3S}" in lines
 
 
+def test_text_report_shows_syn_delay(capsys: pytest.CaptureFixture[str]) -> None:
+    path = str(PCAPS / "syn_then_clienthello.pcap")
+    assert main(["pcap", path]) == 0
+    assert "  syn_to_client_hello_ms: 250.0" in capsys.readouterr().out
+
+
 def test_no_tls_flows(capsys: pytest.CaptureFixture[str]) -> None:
     path = str(PCAPS / "http_only.pcap")
     assert main(["pcap", path]) == 0
@@ -66,26 +94,68 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
+    assert report["schema_version"] == 1
     assert report["pcap"] == path
-    assert list(report) == ["tool", "version", "pcap", "flows"]
+    assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1
     flow = report["flows"][0]
+    assert list(flow) == FLOW_KEYS
     assert flow["src_ip"] == "10.0.0.10"
     assert flow["src_port"] == 50000
     assert flow["dst_ip"] == "10.0.0.20"
     assert flow["dst_port"] == 443
     assert flow["tls_version"] == "TLS 1.3"
     assert flow["sni"] == "example.com"
-    assert flow["ja3"] == "e0cbeb7cfa2cd2806d3d1f9e8f99b7a5"
+    assert flow["ja3"] == STANDARD_JA3
     assert flow["ja3s"] == SERVER_JA3S
-    assert flow["ja4"] == "t13d1510h2_8daaf6152771_42e4ae2b70ac"
+    assert flow["ja4"] == STANDARD_JA4
+    assert flow["alpn"] == "h2"
+    assert flow["session_ticket_size"] is None
+    assert flow["syn_to_client_hello_ms"] is None
     assert flow["matches"] == []
+
+
+def test_json_report_of_a_session_ticket_flow(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["pcap", str(PCAPS / "session_ticket.pcap"), "--format", "json"]) == 0
+    flow = json.loads(capsys.readouterr().out)["flows"][0]
+    assert flow["tls_version"] == "TLS 1.2"
+    assert flow["alpn"] == "h2"
+    assert flow["session_ticket_size"] == 48
 
 
 def test_json_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["flows"] == []
+
+
+def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--format", "csv"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == ",".join(CSV_COLUMNS)
+    assert lines[1] == (
+        f"10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,"
+        f"{STANDARD_JA3},{SERVER_JA3S},{STANDARD_JA4},,,"
+    )
+    assert len(lines) == 2
+
+
+def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
+    row = capsys.readouterr().out.splitlines()[1].split(",")
+    assert row[11] == "250.000"
+
+
+def test_csv_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "csv"]) == 0
+    assert capsys.readouterr().out.splitlines() == [",".join(CSV_COLUMNS)]
+
+
+def test_csv_report_names_matching_families(capsys: pytest.CaptureFixture[str]) -> None:
+    path = str(PCAPS / "clienthello_sni.pcap")
+    assert main(["pcap", path, "--format", "csv", "--hashfile", str(KNOWN)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].endswith(",Example family (demo)")
 
 
 def test_hashfile_labels_the_demo_family(capsys: pytest.CaptureFixture[str]) -> None:
@@ -159,6 +229,30 @@ def test_command_is_required() -> None:
     with pytest.raises(SystemExit) as excinfo:
         main([])
     assert excinfo.value.code == 2
+
+
+def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
+    path = str(PCAPS / "pcapng_minimal.pcapng")
+    assert main(["pcap", path]) == 0
+    captured = capsys.readouterr()
+    assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in captured.out
+    assert captured.err == ""
+
+
+def test_pcapng_warning_is_printed_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    frame = pcap.parse_pcap(build_all()["clienthello_sni.pcap"])[0].data
+    raw = pcapng_file([frame]) + pcapng_block(0x0BAD, b"\x00" * 4)
+    path = tmp_path / "extra.pcapng"
+    path.write_bytes(raw)
+
+    assert main(["pcap", str(path)]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == (
+        "tls-fingerprint: warning: skipped 1 unrecognised pcapng block(s) of type 0x00000bad\n"
+    )
+    assert "flow 1:" in captured.out
 
 
 def test_subprocess_reports_errors_without_traceback() -> None:

@@ -219,6 +219,8 @@ def test_ja3_uses_the_legacy_version_for_tls13() -> None:
         ("clienthello_sni.pcap", STANDARD_JA3, None, STANDARD_JA4),
         ("big_endian.pcap", STANDARD_JA3, None, STANDARD_JA4),
         ("clienthello_split.pcap", STANDARD_JA3, None, STANDARD_JA4),
+        ("clienthello_out_of_order.pcap", STANDARD_JA3, None, STANDARD_JA4),
+        ("tcp_options.pcap", STANDARD_JA3, None, STANDARD_JA4),
         ("clienthello_no_sni.pcap", NO_SNI_JA3, None, NO_SNI_JA4),
         ("serverhello.pcap", None, SERVER_JA3S, None),
         ("client_server.pcap", STANDARD_JA3, SERVER_JA3S, STANDARD_JA4),

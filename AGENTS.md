@@ -14,7 +14,7 @@ in pure Python, and labels flows that match a known-hashes file.
 
 ## Layout
 
-- `src/tls_fingerprint/pcap.py` — pcap file reader (both byte orders).
+- `src/tls_fingerprint/pcap.py` — pcap and pcapng reader (both byte orders).
 - `src/tls_fingerprint/frames.py` — Ethernet / SLL / raw IP / IPv4 / IPv6 / TCP.
 - `src/tls_fingerprint/tls.py` — TLS records, ClientHello, ServerHello.
 - `src/tls_fingerprint/fingerprints.py` — JA3, JA3S, JA4.
@@ -31,7 +31,7 @@ ruff check . && ruff format --check . && mypy src && pytest --cov
 
 ## Test corpus
 
-`tests/pcaps/*.pcap` is generated, never captured:
+`tests/pcaps/*.pcap` and `tests/pcaps/*.pcapng` are generated, never captured:
 `python tests/tools/make_pcaps.py` rewrites it, and `tests/test_corpus.py`
 fails if the committed files differ from the builder. Add a new case by
 editing `tests/pcap_builder.py::build_all`, then rerun the generator.

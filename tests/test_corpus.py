@@ -1,4 +1,4 @@
-"""Corpus integrity: the committed pcaps must equal what the builder writes."""
+"""Corpus integrity: the committed captures must equal what the builder writes."""
 
 from __future__ import annotations
 
@@ -16,6 +16,11 @@ def test_every_expected_file_exists() -> None:
         "serverhello.pcap",
         "client_server.pcap",
         "clienthello_split.pcap",
+        "clienthello_out_of_order.pcap",
+        "syn_then_clienthello.pcap",
+        "tcp_options.pcap",
+        "two_connections.pcap",
+        "session_ticket.pcap",
         "big_endian.pcap",
         "truncated.pcap",
         "empty.pcap",
@@ -23,6 +28,7 @@ def test_every_expected_file_exists() -> None:
     }
     present = {path.name for path in PCAPS.glob("*.pcap")}
     assert present == expected
+    assert {path.name for path in PCAPS.glob("*.pcapng")} == {"pcapng_minimal.pcapng"}
 
 
 def test_committed_pcaps_match_builder() -> None:

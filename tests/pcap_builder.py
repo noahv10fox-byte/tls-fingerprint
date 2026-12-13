@@ -1,8 +1,8 @@
-"""Build the test corpus of tiny pcaps by hand.
+"""Build the test corpus of tiny captures by hand.
 
 Every byte is written here: no scapy, no captured traffic. Frames are valid
 Ethernet / IPv4 / TCP with correct checksums, so Wireshark reads them the same
-way the parser does.
+way the parser does. Both pcap and pcapng files are produced.
 """
 
 from __future__ import annotations
@@ -20,6 +20,11 @@ SERVER_MAC = bytes.fromhex("020000000002")
 
 HANDSHAKE = 22
 APP_DATA = 23
+
+TCP_FIN = 0x01
+TCP_SYN = 0x02
+TCP_ACK = 0x10
+TCP_PSH_ACK = 0x18
 
 
 def checksum(data: bytes) -> int:
@@ -66,6 +71,10 @@ def ext_signature_algorithms(algorithms: Sequence[int]) -> tuple[int, bytes]:
 def ext_alpn(protocols: Sequence[str]) -> tuple[int, bytes]:
     body = b"".join(bytes([len(value)]) + value.encode("ascii") for value in protocols)
     return (0x0010, _u16(len(body)) + body)
+
+
+def ext_session_ticket(ticket: bytes = b"") -> tuple[int, bytes]:
+    return (0x0023, ticket)
 
 
 def ext_supported_versions(versions: Sequence[int]) -> tuple[int, bytes]:
@@ -131,6 +140,12 @@ def server_hello(
     return tls_record(handshake, version=record_version)
 
 
+def new_session_ticket(ticket: bytes, lifetime: int = 7200) -> bytes:
+    """One TLS 1.2 NewSessionTicket message inside a handshake record."""
+    body = struct.pack("!IH", lifetime, len(ticket)) + ticket
+    return tls_record(b"\x04" + _u24(len(body)) + body)
+
+
 def ipv4_tcp_packet(
     *,
     src_ip: str,
@@ -140,20 +155,26 @@ def ipv4_tcp_packet(
     seq: int,
     payload: bytes,
     ip_id: int = 1,
-    flags: int = 0x18,
+    flags: int = TCP_PSH_ACK,
+    tcp_options: bytes = b"",
 ) -> bytes:
     """One IPv4 packet with a TCP segment."""
-    tcp_header = struct.pack(
-        "!HHIIBBHHH",
-        src_port,
-        dst_port,
-        seq,
-        0,  # acknowledgement number
-        5 << 4,
-        flags,
-        65535,
-        0,
-        0,
+    options = tcp_options + b"\x00" * (-len(tcp_options) % 4)
+    data_offset = (20 + len(options)) // 4
+    tcp_header = (
+        struct.pack(
+            "!HHIIBBHHH",
+            src_port,
+            dst_port,
+            seq,
+            0,  # acknowledgement number
+            data_offset << 4,
+            flags,
+            65535,
+            0,
+            0,
+        )
+        + options
     )
     src_bytes = bytes(int(part) for part in src_ip.split("."))
     dst_bytes = bytes(int(part) for part in dst_ip.split("."))
@@ -185,35 +206,73 @@ def ethernet_frame(packet: bytes) -> bytes:
     return SERVER_MAC + CLIENT_MAC + b"\x08\x00" + packet
 
 
-def client_frame(payload: bytes, *, seq: int = 1_000, ip_id: int = 1) -> bytes:
+def client_frame(
+    payload: bytes,
+    *,
+    seq: int = 1_000,
+    ip_id: int = 1,
+    src_port: int = CLIENT_PORT,
+    dst_port: int = SERVER_PORT,
+    flags: int = TCP_PSH_ACK,
+    tcp_options: bytes = b"",
+) -> bytes:
     return ethernet_frame(
         ipv4_tcp_packet(
             src_ip=CLIENT_IP,
             dst_ip=SERVER_IP,
-            src_port=CLIENT_PORT,
-            dst_port=SERVER_PORT,
+            src_port=src_port,
+            dst_port=dst_port,
             seq=seq,
             payload=payload,
             ip_id=ip_id,
+            flags=flags,
+            tcp_options=tcp_options,
         )
     )
 
 
-def server_frame(payload: bytes, *, seq: int = 5_000, ip_id: int = 2) -> bytes:
+def server_frame(
+    payload: bytes,
+    *,
+    seq: int = 5_000,
+    ip_id: int = 2,
+    src_port: int = SERVER_PORT,
+    dst_port: int = CLIENT_PORT,
+    flags: int = TCP_PSH_ACK,
+    tcp_options: bytes = b"",
+) -> bytes:
     return ethernet_frame(
         ipv4_tcp_packet(
             src_ip=SERVER_IP,
             dst_ip=CLIENT_IP,
-            src_port=SERVER_PORT,
-            dst_port=CLIENT_PORT,
+            src_port=src_port,
+            dst_port=dst_port,
             seq=seq,
             payload=payload,
             ip_id=ip_id,
+            flags=flags,
+            tcp_options=tcp_options,
         )
     )
 
 
-def pcap_file(frames: Sequence[bytes], *, big_endian: bool = False, linktype: int = 1) -> bytes:
+def _write_timestamp(out: bytearray, endian: str, timestamp: float, length: int) -> None:
+    seconds = int(timestamp)
+    micros = round((timestamp - seconds) * 1_000_000)
+    if micros >= 1_000_000:
+        seconds += 1
+        micros -= 1_000_000
+    out += struct.pack(endian + "II", seconds, micros)
+    out += struct.pack(endian + "II", length, length)
+
+
+def pcap_file(
+    frames: Sequence[bytes],
+    *,
+    big_endian: bool = False,
+    linktype: int = 1,
+    timestamps: Sequence[float] | None = None,
+) -> bytes:
     """Serialise frames as a classic libpcap file."""
     endian = ">" if big_endian else "<"
     header = struct.pack(
@@ -228,9 +287,37 @@ def pcap_file(frames: Sequence[bytes], *, big_endian: bool = False, linktype: in
     )
     out = bytearray(header)
     for index, frame in enumerate(frames):
-        timestamp = 1_700_000_000 + index
-        out += struct.pack(endian + "IIII", timestamp, 0, len(frame), len(frame))
+        timestamp = 1_700_000_000 + index if timestamps is None else timestamps[index]
+        _write_timestamp(out, endian, timestamp, len(frame))
         out += frame
+    return bytes(out)
+
+
+def pcapng_block(block_type: int, body: bytes, *, endian: str = "<") -> bytes:
+    """One pcapng block with its total length at both ends."""
+    padding = -len(body) % 4
+    total = 12 + len(body) + padding
+    return (
+        struct.pack(endian + "II", block_type, total)
+        + body
+        + b"\x00" * padding
+        + struct.pack(endian + "I", total)
+    )
+
+
+def pcapng_file(frames: Sequence[bytes], *, linktype: int = 1) -> bytes:
+    """Serialise frames as a pcapng file: one section, one interface, one EPB each."""
+    section = struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1)
+    out = bytearray(pcapng_block(0x0A0D0D0A, section))
+    options = struct.pack("<HHB3x", 9, 1, 6)  # if_tsresol: 10^-6 seconds
+    out += pcapng_block(1, struct.pack("<HHI", linktype, 0, 65535) + options)
+    for index, frame in enumerate(frames):
+        ticks = (1_700_000_000 + index) * 1_000_000
+        body = (
+            struct.pack("<IIIII", 0, ticks >> 32, ticks & 0xFFFFFFFF, len(frame), len(frame))
+            + frame
+        )
+        out += pcapng_block(6, body)
     return bytes(out)
 
 
@@ -267,7 +354,7 @@ def standard_client_hello() -> bytes:
             ext_signature_algorithms([0x0403, 0x0804, 0x0401]),
             ext_alpn(["h2", "http/1.1"]),
             ext_raw(0x0017),  # extended_master_secret
-            ext_raw(0x0023),  # session_ticket
+            ext_session_ticket(),
             ext_supported_versions([0x0304, 0x0303]),
             ext_raw(0x0033, _u16(2) + _u16(0x001D) + _u16(32) + b"\x44" * 32),  # key_share
             ext_raw(0xFF01, b"\x00"),  # renegotiation_info
@@ -306,6 +393,24 @@ def build_all() -> dict[str, bytes]:
     first_half = client[:split_at]
     second_half = client[split_at:]
 
+    thirds = (client[:40], client[40:100], client[100:])
+    third_offsets = (1_000, 1_040, 1_100)
+
+    ticket = bytes.fromhex("5e" * 48)
+    tls12_server = server_hello(
+        cipher=0xC02F,
+        extensions=[ext_alpn(["h2"])],
+    )
+    session_ticket_flow = [
+        client_frame(client),
+        server_frame(tls12_server),
+        server_frame(
+            new_session_ticket(ticket),
+            seq=5_000 + len(tls12_server),
+            ip_id=3,
+        ),
+    ]
+
     truncated = pcap_file([client_frame(client)])[:-40]
 
     return {
@@ -321,6 +426,38 @@ def build_all() -> dict[str, bytes]:
                 client_frame(second_half, seq=1_000 + len(first_half), ip_id=3),
             ]
         ),
+        "clienthello_out_of_order.pcap": pcap_file(
+            [
+                client_frame(thirds[2], seq=third_offsets[2], ip_id=4),
+                client_frame(thirds[0], seq=third_offsets[0], ip_id=2),
+                client_frame(thirds[1], seq=third_offsets[1], ip_id=3),
+            ]
+        ),
+        "syn_then_clienthello.pcap": pcap_file(
+            [
+                client_frame(b"", seq=999, flags=TCP_SYN, ip_id=1),
+                client_frame(client, seq=1_000, ip_id=2),
+            ],
+            timestamps=[1_700_000_000.100, 1_700_000_000.350],
+        ),
+        "tcp_options.pcap": pcap_file(
+            [
+                client_frame(
+                    first_half,
+                    seq=1_000,
+                    tcp_options=b"\x01\x01\x08\x0a" + b"\x00" * 8,  # NOP, NOP, timestamps
+                ),
+                client_frame(second_half, seq=1_000 + len(first_half), ip_id=3),
+            ]
+        ),
+        "two_connections.pcap": pcap_file(
+            [
+                client_frame(client, src_port=50_000, ip_id=1),
+                client_frame(client, src_port=50_001, ip_id=2),
+            ]
+        ),
+        "session_ticket.pcap": pcap_file(session_ticket_flow),
+        "pcapng_minimal.pcapng": pcapng_file([client_frame(client)]),
         "big_endian.pcap": pcap_file([client_frame(client)], big_endian=True),
         "truncated.pcap": truncated,
         "empty.pcap": b"",

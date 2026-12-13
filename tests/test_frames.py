@@ -129,6 +129,22 @@ def test_segment_without_payload_is_ignored() -> None:
     assert frames.decode(_packet(client_frame(b""))) is None
 
 
+def test_syn_without_payload_is_kept_by_decode_any() -> None:
+    frame = client_frame(b"", seq=999, flags=0x02)
+    assert frames.decode(_packet(frame)) is None
+    segment = frames.decode_any(_packet(frame))
+    assert segment is not None
+    assert segment.flags & frames.TCP_SYN
+    assert segment.payload == b""
+    assert segment.timestamp == 0.0
+
+
+def test_tcp_options_are_skipped() -> None:
+    segment = frames.decode(_packet(client_frame(b"hello", tcp_options=b"\x01\x01\x08\x0a")))
+    assert segment is not None
+    assert segment.payload == b"hello"
+
+
 def test_bad_tcp_header_length_is_ignored() -> None:
     packet = bytearray(
         ipv4_tcp_packet(

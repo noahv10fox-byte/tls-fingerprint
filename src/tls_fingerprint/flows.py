@@ -30,6 +30,9 @@ class Flow:
     ja3: str | None = None
     ja3s: str | None = None
     ja4: str | None = None
+    alpn: str | None = None
+    session_ticket_size: int | None = None
+    syn_to_client_hello_ms: float | None = None
     matches: list[Match] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
@@ -44,6 +47,9 @@ class Flow:
             "ja3": self.ja3,
             "ja3s": self.ja3s,
             "ja4": self.ja4,
+            "alpn": self.alpn,
+            "session_ticket_size": self.session_ticket_size,
+            "syn_to_client_hello_ms": self.syn_to_client_hello_ms,
             "matches": [
                 {"family": match.family, "fields": list(match.fields), "source": match.source}
                 for match in self.matches
@@ -55,25 +61,53 @@ class _Stream:
     """Out-of-order tolerant reassembly of the start of one TCP direction."""
 
     def __init__(self) -> None:
-        self.base: int | None = None
-        self.chunks: dict[int, bytes] = {}
+        self.syn_seq: int | None = None
+        self.chunks: list[tuple[int, bytes, float]] = []
 
-    def add(self, seq: int, payload: bytes) -> None:
-        if self.base is None:
-            self.base = seq
-        offset = (seq - self.base) & 0xFFFF_FFFF
-        if offset > MAX_OFFSET or offset in self.chunks:
-            return
-        self.chunks[offset] = payload
+    def set_syn(self, seq: int) -> None:
+        self.syn_seq = seq + 1
+
+    def add(self, seq: int, payload: bytes, timestamp: float) -> None:
+        if payload:
+            self.chunks.append((seq, payload, timestamp))
+
+    def base_seq(self) -> int | None:
+        if self.syn_seq is not None:
+            return self.syn_seq
+        if not self.chunks:
+            return None
+        return min(chunk[0] for chunk in self.chunks)
 
     def head(self) -> bytes:
+        base = self.base_seq()
+        if base is None:
+            return b""
         data = bytearray()
-        while len(data) < MAX_STREAM_HEAD:
-            chunk = self.chunks.get(len(data))
-            if not chunk:
+        for seq, payload, _timestamp in sorted(self.chunks, key=lambda chunk: chunk[0]):
+            offset = (seq - base) & 0xFFFF_FFFF
+            if offset > MAX_OFFSET:
+                continue
+            if offset > len(data):
+                break  # A gap: the rest is not the start of the stream.
+            if offset < len(data):
+                skip = len(data) - offset
+                if skip >= len(payload):
+                    continue
+                payload = payload[skip:]
+            data += payload
+            if len(data) >= MAX_STREAM_HEAD:
                 break
-            data += chunk
         return bytes(data[:MAX_STREAM_HEAD])
+
+    def start_timestamp(self) -> float | None:
+        """Timestamp of the segment that holds the first byte of the stream."""
+        base = self.base_seq()
+        if base is None:
+            return None
+        for seq, _payload, timestamp in self.chunks:
+            if seq == base:
+                return timestamp
+        return None
 
 
 class _Connection:
@@ -83,6 +117,7 @@ class _Connection:
             (first.dst_ip, first.dst_port),
         )
         self.streams: tuple[_Stream, _Stream] = (_Stream(), _Stream())
+        self.syn_times: tuple[float | None, float | None] = (None, None)
 
     def index_of(self, segment: frames.Segment) -> int:
         if (segment.src_ip, segment.src_port) == self.endpoints[0]:
@@ -90,7 +125,14 @@ class _Connection:
         return 1
 
     def add(self, segment: frames.Segment) -> None:
-        self.streams[self.index_of(segment)].add(segment.seq, segment.payload)
+        index = self.index_of(segment)
+        is_syn = bool(segment.flags & frames.TCP_SYN) and not segment.flags & frames.TCP_ACK
+        if is_syn and self.syn_times[index] is None:
+            times = list(self.syn_times)
+            times[index] = segment.timestamp
+            self.syn_times = (times[0], times[1])
+            self.streams[index].set_syn(segment.seq)
+        self.streams[index].add(segment.seq, segment.payload, segment.timestamp)
 
 
 Hello = tls.ClientHello | tls.ServerHello
@@ -105,62 +147,94 @@ def _parse_stream(data: bytes) -> Hello | None:
         return None
 
 
+def _decode_alpn(value: bytes) -> str:
+    return value.decode("utf-8", "backslashreplace")
+
+
 def _connection_flow(connection: _Connection) -> Flow | None:
-    client_hello: tls.ClientHello | None = None
-    server_hello: tls.ServerHello | None = None
+    hellos = (
+        _parse_stream(connection.streams[0].head()),
+        _parse_stream(connection.streams[1].head()),
+    )
     client_index: int | None = None
-
-    for index in (0, 1):
-        hello = _parse_stream(connection.streams[index].head())
-        if isinstance(hello, tls.ClientHello) and client_hello is None:
-            client_hello = hello
+    server_index: int | None = None
+    for index, hello in enumerate(hellos):
+        if isinstance(hello, tls.ClientHello) and client_index is None:
             client_index = index
-        elif isinstance(hello, tls.ServerHello) and server_hello is None:
-            server_hello = hello
+        elif isinstance(hello, tls.ServerHello) and server_index is None:
+            server_index = index
 
-    if client_hello is None and server_hello is None:
+    if client_index is None and server_index is None:
         return None
-
     if client_index is None:
-        # Only a ServerHello: report it in the direction it was seen.
-        server_index = _server_index(connection)
-        if server_index is None:  # pragma: no cover - server_hello is not None here
+        if server_index is None:  # pragma: no cover - covered by the check above
             return None
+        # Only a ServerHello: report it in the direction it was seen.
         client_index = 1 - server_index
+
+    parsed_client = hellos[client_index]
+    client = parsed_client if isinstance(parsed_client, tls.ClientHello) else None
+    parsed_server = hellos[server_index] if server_index is not None else None
+    server = parsed_server if isinstance(parsed_server, tls.ServerHello) else None
 
     source = connection.endpoints[client_index]
     destination = connection.endpoints[1 - client_index]
 
-    version = client_hello.negotiated_version() if client_hello else None
-    if version is None and server_hello is not None:
-        version = server_hello.negotiated_version()
+    version = server.negotiated_version() if server is not None else None
+    if version is None and client is not None:
+        version = client.negotiated_version()
 
-    flow = Flow(
+    alpn: str | None = None
+    if server is not None and server.alpn_protocols():
+        alpn = _decode_alpn(server.alpn_protocols()[0])
+    if alpn is None and client is not None and client.alpn_protocols():
+        alpn = _decode_alpn(client.alpn_protocols()[0])
+
+    ticket: int | None = None
+    if server_index is not None:
+        ticket = tls.new_session_ticket_length(connection.streams[server_index].head())
+    if ticket is None and client is not None:
+        ticket_data = client.extension_data(tls.EXT_SESSION_TICKET)
+        if ticket_data:
+            ticket = len(ticket_data)
+
+    syn_to_hello: float | None = None
+    syn_time = connection.syn_times[client_index]
+    first_payload = connection.streams[client_index].start_timestamp()
+    if syn_time is not None and first_payload is not None and first_payload >= syn_time:
+        syn_to_hello = round((first_payload - syn_time) * 1000.0, 3)
+
+    return Flow(
         src_ip=source[0],
         src_port=source[1],
         dst_ip=destination[0],
         dst_port=destination[1],
         tls_version=fingerprints.version_label(version) if version is not None else None,
-        sni=client_hello.server_name() if client_hello else None,
-        ja3=fingerprints.ja3(client_hello) if client_hello else None,
-        ja3s=fingerprints.ja3s(server_hello) if server_hello else None,
-        ja4=fingerprints.ja4(client_hello) if client_hello else None,
+        sni=client.server_name() if client is not None else None,
+        ja3=fingerprints.ja3(client) if client is not None else None,
+        ja3s=fingerprints.ja3s(server) if server is not None else None,
+        ja4=fingerprints.ja4(client) if client is not None else None,
+        alpn=alpn,
+        session_ticket_size=ticket,
+        syn_to_client_hello_ms=syn_to_hello,
     )
-    return flow
 
 
-def _server_index(connection: _Connection) -> int | None:
-    for index in (0, 1):
-        if isinstance(_parse_stream(connection.streams[index].head()), tls.ServerHello):
-            return index
-    return None
+@dataclass(frozen=True)
+class Analysis:
+    """TLS flows of a capture, plus the warnings raised while reading it."""
+
+    flows: list[Flow]
+    warnings: tuple[str, ...] = ()
 
 
-def flows_from_packets(packets: list[pcap.Packet]) -> list[Flow]:
+def flows_from_packets(
+    packets: list[pcap.Packet], known: list[KnownHash] | None = None
+) -> list[Flow]:
     """Build the TLS flows of a packet list, in order of first appearance."""
     connections: dict[tuple[Endpoint, Endpoint], _Connection] = {}
     for packet in packets:
-        segment = frames.decode(packet)
+        segment = frames.decode_any(packet)
         if segment is None:
             continue
         key = _key(segment)
@@ -173,8 +247,11 @@ def flows_from_packets(packets: list[pcap.Packet]) -> list[Flow]:
     flows: list[Flow] = []
     for connection in connections.values():
         flow = _connection_flow(connection)
-        if flow is not None:
-            flows.append(flow)
+        if flow is None:
+            continue
+        if known:
+            flow.matches = find_matches(known, ja3=flow.ja3, ja3s=flow.ja3s, ja4=flow.ja4)
+        flows.append(flow)
     return flows
 
 
@@ -184,10 +261,15 @@ def _key(segment: frames.Segment) -> tuple[Endpoint, Endpoint]:
     return (first, second) if first <= second else (second, first)
 
 
+def analyse(path: str | Path, known: list[KnownHash] | None = None) -> Analysis:
+    """Read ``path`` and return its TLS flows with the reader warnings."""
+    capture = pcap.read_capture(path)
+    return Analysis(
+        flows=flows_from_packets(capture.packets, known),
+        warnings=capture.warnings,
+    )
+
+
 def analyse_pcap(path: str | Path, known: list[KnownHash] | None = None) -> list[Flow]:
     """Read ``path`` and return its TLS flows, with matches when ``known`` is given."""
-    flows = flows_from_packets(pcap.read_pcap(path))
-    if known:
-        for flow in flows:
-            flow.matches = find_matches(known, ja3=flow.ja3, ja3s=flow.ja3s, ja4=flow.ja4)
-    return flows
+    return analyse(path, known).flows

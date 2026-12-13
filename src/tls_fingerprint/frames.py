@@ -13,10 +13,13 @@ _ETHERTYPE_VLAN = 0x8100
 _ETHERTYPE_QINQ = 0x88A8
 _IPPROTO_TCP = 6
 
+TCP_SYN = 0x02
+TCP_ACK = 0x10
+
 
 @dataclass(frozen=True)
 class Segment:
-    """A TCP segment that carries data."""
+    """A TCP segment, with or without data."""
 
     src_ip: str
     dst_ip: str
@@ -24,14 +27,24 @@ class Segment:
     dst_port: int
     seq: int
     payload: bytes
+    flags: int = 0
+    timestamp: float = 0.0
 
 
 def decode(packet: pcap.Packet) -> Segment | None:
     """Return the TCP segment of ``packet``, or ``None`` if it carries no TCP data."""
+    segment = decode_any(packet)
+    if segment is None or not segment.payload:
+        return None
+    return segment
+
+
+def decode_any(packet: pcap.Packet) -> Segment | None:
+    """Return the TCP segment of ``packet``, including segments without payload."""
     network = _strip_link_layer(packet.linktype, packet.data)
     if network is None:
         return None
-    return _parse_ip(network)
+    return _parse_ip(network, packet.timestamp)
 
 
 def _strip_link_layer(linktype: int, frame: bytes) -> bytes | None:
@@ -68,18 +81,18 @@ def _strip_ethernet(frame: bytes) -> bytes | None:
     return None
 
 
-def _parse_ip(data: bytes) -> Segment | None:
+def _parse_ip(data: bytes, timestamp: float) -> Segment | None:
     if not data:
         return None
     version = data[0] >> 4
     if version == 4:
-        return _parse_ipv4(data)
+        return _parse_ipv4(data, timestamp)
     if version == 6:
-        return _parse_ipv6(data)
+        return _parse_ipv6(data, timestamp)
     return None
 
 
-def _parse_ipv4(data: bytes) -> Segment | None:
+def _parse_ipv4(data: bytes, timestamp: float) -> Segment | None:
     if len(data) < 20:
         return None
     header_len = (data[0] & 0x0F) * 4
@@ -99,10 +112,10 @@ def _parse_ipv4(data: bytes) -> Segment | None:
         dst_ip = str(ipaddress.IPv4Address(data[16:20]))
     except ipaddress.AddressValueError:  # pragma: no cover - 4 bytes are always valid
         return None
-    return _parse_tcp(data[header_len:end], src_ip, dst_ip)
+    return _parse_tcp(data[header_len:end], src_ip, dst_ip, timestamp)
 
 
-def _parse_ipv6(data: bytes) -> Segment | None:
+def _parse_ipv6(data: bytes, timestamp: float) -> Segment | None:
     if len(data) < 40:
         return None
     if data[6] != _IPPROTO_TCP:
@@ -115,10 +128,10 @@ def _parse_ipv6(data: bytes) -> Segment | None:
         dst_ip = str(ipaddress.IPv6Address(data[24:40]))
     except ipaddress.AddressValueError:  # pragma: no cover - 16 bytes are always valid
         return None
-    return _parse_tcp(data[40:end], src_ip, dst_ip)
+    return _parse_tcp(data[40:end], src_ip, dst_ip, timestamp)
 
 
-def _parse_tcp(data: bytes, src_ip: str, dst_ip: str) -> Segment | None:
+def _parse_tcp(data: bytes, src_ip: str, dst_ip: str, timestamp: float) -> Segment | None:
     if len(data) < 20:
         return None
     src_port = int.from_bytes(data[0:2], "big")
@@ -127,14 +140,13 @@ def _parse_tcp(data: bytes, src_ip: str, dst_ip: str) -> Segment | None:
     header_len = (data[12] >> 4) * 4
     if header_len < 20 or header_len > len(data):
         return None
-    payload = data[header_len:]
-    if not payload:
-        return None
     return Segment(
         src_ip=src_ip,
         dst_ip=dst_ip,
         src_port=src_port,
         dst_port=dst_port,
         seq=seq,
-        payload=payload,
+        payload=data[header_len:],
+        flags=data[13],
+        timestamp=timestamp,
     )
