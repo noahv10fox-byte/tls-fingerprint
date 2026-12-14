@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0] - 2026-12-14
+
+### Added
+- `duplicate_extensions` field in each flow: extension types that appear more than once in the ClientHello.
+- `schema_version` is now 4.
+
 ## [v0.4.0] - 2026-12-13
 
 ### Added

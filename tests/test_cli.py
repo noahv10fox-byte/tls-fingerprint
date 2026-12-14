@@ -33,6 +33,7 @@ FLOW_KEYS = [
     "ja4",
     "ja4s",
     "ja4x",
+    "duplicate_extensions",
     "alpn",
     "session_ticket_size",
     "syn_to_client_hello_ms",
@@ -98,7 +99,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
-    assert report["schema_version"] == 3
+    assert report["schema_version"] == 4
     assert report["pcap"] == path
     assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1

@@ -48,6 +48,16 @@ def test_overlapping_segments_are_reassembled() -> None:
     assert flows[0].ja3 == STANDARD_JA3
 
 
+def test_duplicate_extensions_are_reported() -> None:
+    hello = client_hello(
+        ciphers=[0xC02F],
+        extensions=[ext_sni("example.com"), ext_sni("example.com")],
+    )
+    flows = _flows_of([client_frame(hello)])
+    assert len(flows) == 1
+    assert flows[0].duplicate_extensions == (0,)
+
+
 def test_a_gap_stops_the_stream() -> None:
     hello = standard_client_hello()
     flows = _flows_of(
