@@ -33,6 +33,7 @@ class Flow:
     ja4s: str | None = None
     ja4x: str | None = None
     duplicate_extensions: tuple[int, ...] = ()
+    ja4_o: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
     syn_to_client_hello_ms: float | None = None
@@ -53,6 +54,7 @@ class Flow:
             "ja4s": self.ja4s,
             "ja4x": self.ja4x,
             "duplicate_extensions": list(self.duplicate_extensions),
+            "ja4_o": self.ja4_o,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
             "syn_to_client_hello_ms": self.syn_to_client_hello_ms,
@@ -214,6 +216,10 @@ def _connection_flow(connection: _Connection) -> Flow | None:
             seen.add(extension.type)
         duplicate_extensions = tuple(sorted(duplicates))
 
+    ja4_o_value: str | None = None
+    if client is not None:
+        ja4_o_value = fingerprints.ja4_o(client)
+
     ja4x_value: str | None = None
     if server_index is not None:
         chain = cert.certificate_chain(connection.streams[server_index].head())
@@ -239,6 +245,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         ja4s=fingerprints.ja4s(server) if server is not None else None,
         ja4x=ja4x_value,
         duplicate_extensions=duplicate_extensions,
+        ja4_o=ja4_o_value,
         alpn=alpn,
         session_ticket_size=ticket,
         syn_to_client_hello_ms=syn_to_hello,

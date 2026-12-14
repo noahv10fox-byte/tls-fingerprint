@@ -138,6 +138,29 @@ def ja4(hello: ClientHello) -> str:
     return f"{ja4_a(hello)}_{ja4_b(hello)}_{ja4_c(hello)}"
 
 
+def ja4_o(hello: ClientHello) -> str:
+    """JA4 in original order: ciphers and extensions as they appear."""
+    a = ja4_a(hello)
+    cipher_values = [_hex_pair(value) for value in hello.ciphers if not is_grease(value)]
+    b = EMPTY_JA4_HASH if not cipher_values else _sha256_prefix(",".join(cipher_values))
+    extension_values = [
+        _hex_pair(value)
+        for value in hello.extension_types
+        if not is_grease(value) and value not in (0x0000, 0x0010)
+    ]
+    if not extension_values:
+        c = EMPTY_JA4_HASH
+    else:
+        text = ",".join(extension_values)
+        signature_algorithms = [
+            _hex_pair(value) for value in hello.signature_algorithms() if not is_grease(value)
+        ]
+        if signature_algorithms:
+            text += "_" + ",".join(signature_algorithms)
+        c = _sha256_prefix(text)
+    return f"{a}_{b}_{c}"
+
+
 def ja4s(hello: ServerHello) -> str:
     """Full JA4S fingerprint of a ServerHello."""
     version = _VERSION_CODES.get(hello.negotiated_version(), "00")

@@ -81,8 +81,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.5.0",
-  "schema_version": 3,
+  "version": "0.6.0",
+  "schema_version": 5,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -115,8 +115,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-`schema_version` is `4`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. These keys keep their meaning:
+`schema_version` is `5`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
 fingerprints they accompany are unchanged.
@@ -139,6 +139,7 @@ Every flow object has the same keys, in this order.
 | `ja4s` | string or null | JA4S of the ServerHello, for example `t130200_1301_a56c5b993250` |
 | `ja4x` | string or null | JA4X of the server certificate: `sha256(issuer)[:12]_sha256(subject)[:12]_sha256(extensions)[:12]`; `null` when the certificate is not visible (TLS 1.3) or absent |
 | `duplicate_extensions` | array of integers | Extension types that appear more than once in the ClientHello; `[]` when none |
+| `ja4_o` | string or null | JA4 with ciphers and extensions in their original order; `null` without a ClientHello |
 | `alpn` | string or null | ALPN protocol chosen by the server; if there is no ServerHello ALPN, the first protocol the client offered |
 | `session_ticket_size` | integer or null | Session ticket size in bytes: from a clear NewSessionTicket, else from a non-empty ClientHello `session_ticket` extension |
 | `syn_to_client_hello_ms` | number or null | Milliseconds between the client SYN and the first ClientHello byte, when both are in the capture; 3 decimals |
@@ -206,8 +207,8 @@ tls-fingerprint diff a.pcap b.pcap --format json
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.5.0",
-  "schema_version": 3,
+  "version": "0.6.0",
+  "schema_version": 5,
   "a": "a.pcap",
   "b": "b.pcap",
   "identical": false,

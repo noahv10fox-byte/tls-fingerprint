@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0] - 2026-12-14
+
+### Added
+- `ja4_o` field in each flow: JA4 fingerprint with ciphers and extensions in
+  their original order (instead of sorted), useful to distinguish clients that
+  share a sorted JA4. `null` when there is no ClientHello.
+- `schema_version` is now 5.
+
+
 ## [0.5.0] - 2026-12-14
 
 ### Added
