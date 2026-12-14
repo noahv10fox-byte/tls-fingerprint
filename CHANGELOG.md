@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] - 2026-12-14
+
+### Added
+- `unknown_extensions`: list of ClientHello extension types that are not registered
+  TLS extensions, so rare or custom extensions used by malware stand out.
+- `schema_version` is now 6.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

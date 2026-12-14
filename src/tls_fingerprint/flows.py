@@ -15,6 +15,71 @@ MAX_STREAM_HEAD = 16 * 1024
 MAX_OFFSET = 1 << 24
 
 Endpoint = tuple[str, int]
+#: Extension types the tool recognises or that are registered TLS extensions.
+#: Anything else (and not GREASE) is reported as an unknown extension.
+_KNOWN_EXTENSIONS = frozenset(
+    {
+        0,  # server_name
+        1,  # max_fragment_length
+        2,  # client_certificate_url
+        3,  # trusted_ca_keys
+        4,  # truncated_hmac
+        5,  # status_request
+        6,  # user_mapping
+        7,  # client_authz
+        8,  # server_authz
+        9,  # cert_type
+        10,  # supported_groups
+        11,  # ec_point_formats
+        12,  # srp
+        13,  # signature_algorithms
+        14,  # use_srtp
+        15,  # heartbeat
+        16,  # alpn
+        17,  # status_request_v2
+        18,  # signed_certificate_timestamp
+        19,  # client_certificate_type
+        20,  # server_certificate_type
+        21,  # padding
+        22,  # encrypt_then_mac
+        23,  # extended_master_secret
+        24,  # token_binding
+        25,  # cached_info
+        26,  # tls_lts
+        27,  # compress_certificate
+        28,  # record_size_limit
+        29,  # pwd_protect
+        30,  # pwd_clear
+        31,  # password_salt
+        32,  # ticket_pinning
+        33,  # tls_cert_with_extern_psk
+        34,  # delegated_credentials
+        35,  # session_ticket
+        36,  # TLMSP
+        37,  # TLMSP_proxying
+        38,  # TLMSP_delegate
+        39,  # supported_ekt_ciphers
+        40,  # pre_shared_key
+        41,  # early_data
+        42,  # supported_versions
+        43,  # cookie
+        44,  # psk_key_exchange_modes
+        45,  # certificate_authorities
+        46,  # oid_filters
+        47,  # post_handshake_auth
+        48,  # signature_algorithms_cert
+        49,  # key_share
+        51,  # connection_id
+        52,  # external_id_hash
+        53,  # external_session_id
+        54,  # quic_transport_parameters
+        55,  # ticket_request
+        56,  # dnssec_chain
+        57,  # renegotiation_info  # 0xFF01 handled separately
+        65281,  # renegotiation_info
+        65037,  # encrypted_client_hello
+    }
+)
 
 
 @dataclass
@@ -33,6 +98,7 @@ class Flow:
     ja4s: str | None = None
     ja4x: str | None = None
     duplicate_extensions: tuple[int, ...] = ()
+    unknown_extensions: tuple[int, ...] = ()
     ja4_o: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
@@ -54,6 +120,7 @@ class Flow:
             "ja4s": self.ja4s,
             "ja4x": self.ja4x,
             "duplicate_extensions": list(self.duplicate_extensions),
+            "unknown_extensions": list(self.unknown_extensions),
             "ja4_o": self.ja4_o,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
@@ -216,6 +283,16 @@ def _connection_flow(connection: _Connection) -> Flow | None:
             seen.add(extension.type)
         duplicate_extensions = tuple(sorted(duplicates))
 
+    unknown_extensions: tuple[int, ...] = ()
+    if client is not None:
+        unknown: set[int] = set()
+        for extension in client.extensions:
+            if tls.is_grease(extension.type):
+                continue
+            if extension.type not in _KNOWN_EXTENSIONS:
+                unknown.add(extension.type)
+        unknown_extensions = tuple(sorted(unknown))
+
     ja4_o_value: str | None = None
     if client is not None:
         ja4_o_value = fingerprints.ja4_o(client)
@@ -245,6 +322,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         ja4s=fingerprints.ja4s(server) if server is not None else None,
         ja4x=ja4x_value,
         duplicate_extensions=duplicate_extensions,
+        unknown_extensions=unknown_extensions,
         ja4_o=ja4_o_value,
         alpn=alpn,
         session_ticket_size=ticket,
