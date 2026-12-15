@@ -11,6 +11,7 @@ from pcap_builder import (
     ext_session_ticket,
     ext_sni,
     pcap_file,
+    standard_ciphers,
     standard_client_hello,
 )
 from tls_fingerprint import pcap
@@ -62,6 +63,29 @@ def test_grease_extensions_are_reported() -> None:
     flows = analyse_pcap(PCAPS / "clienthello_sni.pcap")
     assert len(flows) == 1
     assert flows[0].grease_extensions == (0x1A1A,)
+
+
+def test_grease_ciphers_are_reported() -> None:
+    hello = client_hello(ciphers=standard_ciphers(), extensions=[ext_sni("example.com")])
+    flows = _flows_of([client_frame(hello)])
+    assert len(flows) == 1
+    assert flows[0].grease_ciphers == (0x0A0A,)
+    assert flows[0].as_dict()["grease_ciphers"] == [0x0A0A]
+
+
+def test_grease_ciphers_are_sorted_and_deduplicated() -> None:
+    hello = client_hello(
+        ciphers=[0xFAFA, 0x1301, 0x0A0A, 0xFAFA, 0x1A1A],
+        extensions=[ext_sni("example.com")],
+    )
+    flows = _flows_of([client_frame(hello)])
+    assert flows[0].grease_ciphers == (0x0A0A, 0x1A1A, 0xFAFA)
+
+
+def test_no_grease_ciphers_gives_empty_list() -> None:
+    hello = client_hello(ciphers=[0x1301, 0xC02F], extensions=[ext_sni("example.com")])
+    flows = _flows_of([client_frame(hello)])
+    assert flows[0].grease_ciphers == ()
 
 
 def test_a_gap_stops_the_stream() -> None:

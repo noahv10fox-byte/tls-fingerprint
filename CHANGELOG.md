@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2026-12-15
+
+### Added
+- `grease_ciphers`: list of GREASE cipher suite values in the ClientHello, so
+  randomized GREASE ciphers that JA3 and JA4 filter out are still visible.
+- `schema_version` is now 8.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added
