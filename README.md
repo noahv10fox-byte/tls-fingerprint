@@ -81,8 +81,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.8.0",
-  "schema_version": 7,
+  "version": "0.9.0",
+  "schema_version": 8,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -97,6 +97,15 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
       "ja4": "t13d1510h2_8daaf6152771_42e4ae2b70ac",
       "ja4s": "t130200_1301_a56c5b993250",
       "ja4x": null,
+      "duplicate_extensions": [],
+      "unknown_extensions": [],
+      "grease_extensions": [
+        6682
+      ],
+      "grease_ciphers": [
+        2570
+      ],
+      "ja4_o": "t13d1510h2_acb858a92679_42e4ae2b70ac",
       "alpn": "h2",
       "session_ticket_size": null,
       "syn_to_client_hello_ms": null,
@@ -118,7 +127,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 `schema_version` is `8`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
 v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
-`ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
+`ja3s`, `ja4`, `ja4s`, `matches`. New flow fields are additive, and the
 fingerprints they accompany are unchanged.
 
 ### JSON flow fields
@@ -141,6 +150,7 @@ Every flow object has the same keys, in this order.
 | `duplicate_extensions` | array of integers | Extension types that appear more than once in the ClientHello; `[]` when none |
 | `unknown_extensions` | array of integers | Extension types in the ClientHello that are not registered TLS extensions; `[]` when none |
 | `grease_extensions` | array of integers | GREASE extension types in the ClientHello; `[]` when none |
+| `grease_ciphers` | array of integers | GREASE cipher suite values in the ClientHello; `[]` when none |
 | `ja4_o` | string or null | JA4 with ciphers and extensions in their original order; `null` without a ClientHello |
 | `alpn` | string or null | ALPN protocol chosen by the server; if there is no ServerHello ALPN, the first protocol the client offered |
 | `session_ticket_size` | integer or null | Session ticket size in bytes: from a clear NewSessionTicket, else from a non-empty ClientHello `session_ticket` extension |
@@ -209,8 +219,8 @@ tls-fingerprint diff a.pcap b.pcap --format json
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.8.0",
-  "schema_version": 7,
+  "version": "0.9.0",
+  "schema_version": 8,
   "a": "a.pcap",
   "b": "b.pcap",
   "identical": false,
@@ -283,9 +293,10 @@ t13d1510h2_8daaf6152771_42e4ae2b70ac
   character of the first ALPN value (`h2`, `h1`, `00` when there is none).
 - Part b: SHA-256 of the cipher list as 4-digit lowercase hex values, sorted,
   GREASE removed, cut to 12 characters.
-- Part c: SHA-256 of the extension list as 4-digit hex values, sorted, with
-  SNI (`0000`) and ALPN (`0010`) removed and GREASE removed, then `_` and the
-  signature algorithms in their original order; cut to 12 characters.
+- Part c: SHA-256 of the extension list as 4-digit lowercase hex values,
+  sorted, with SNI (`0000`) and ALPN (`0010`) removed and GREASE removed,
+  then `_` and the signature algorithms in their original order; cut to 12
+  characters.
 
 Empty lists hash as `000000000000`, as the JA4 definition asks.
 
