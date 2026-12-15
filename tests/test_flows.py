@@ -58,6 +58,12 @@ def test_duplicate_extensions_are_reported() -> None:
     assert flows[0].duplicate_extensions == (0,)
 
 
+def test_grease_extensions_are_reported() -> None:
+    flows = analyse_pcap(PCAPS / "clienthello_sni.pcap")
+    assert len(flows) == 1
+    assert flows[0].grease_extensions == (0x1A1A,)
+
+
 def test_a_gap_stops_the_stream() -> None:
     hello = standard_client_hello()
     flows = _flows_of(

@@ -81,8 +81,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.7.0",
-  "schema_version": 6,
+  "version": "0.8.0",
+  "schema_version": 7,
   "pcap": "tests/pcaps/client_server.pcap",
   "flows": [
     {
@@ -115,8 +115,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-`schema_version` is `6`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. These keys keep their meaning:
+`schema_version` is `7`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
 fingerprints they accompany are unchanged.
@@ -140,6 +140,7 @@ Every flow object has the same keys, in this order.
 | `ja4x` | string or null | JA4X of the server certificate: `sha256(issuer)[:12]_sha256(subject)[:12]_sha256(extensions)[:12]`; `null` when the certificate is not visible (TLS 1.3) or absent |
 | `duplicate_extensions` | array of integers | Extension types that appear more than once in the ClientHello; `[]` when none |
 | `unknown_extensions` | array of integers | Extension types in the ClientHello that are not registered TLS extensions; `[]` when none |
+| `grease_extensions` | array of integers | GREASE extension types in the ClientHello; `[]` when none |
 | `ja4_o` | string or null | JA4 with ciphers and extensions in their original order; `null` without a ClientHello |
 | `alpn` | string or null | ALPN protocol chosen by the server; if there is no ServerHello ALPN, the first protocol the client offered |
 | `session_ticket_size` | integer or null | Session ticket size in bytes: from a clear NewSessionTicket, else from a non-empty ClientHello `session_ticket` extension |
@@ -208,8 +209,8 @@ tls-fingerprint diff a.pcap b.pcap --format json
 ```json
 {
   "tool": "tls-fingerprint",
-  "version": "0.7.0",
-  "schema_version": 6,
+  "version": "0.8.0",
+  "schema_version": 7,
   "a": "a.pcap",
   "b": "b.pcap",
   "identical": false,

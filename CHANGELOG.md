@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0] - 2026-12-15
+
+### Added
+- `grease_extensions`: list of GREASE extension types in the ClientHello, so
+  randomized GREASE values that JA3 and JA4 filter out are still visible.
+- `schema_version` is now 7.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added
