@@ -115,8 +115,8 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 }
 ```
 
-`schema_version` is `7`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. These keys keep their meaning:
+`schema_version` is `8`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. The other three flow fields are new, and the
 fingerprints they accompany are unchanged.
