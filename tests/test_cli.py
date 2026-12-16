@@ -166,7 +166,7 @@ def test_error_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
         "garbage.pcap",
         "pcap_truncated.pcap",
     ):
-        assert main(["pcap", str(PCAPS / name)]) == 2
+        assert main(["pcap", str(PCAPS / "pcap" / name)] if False else main(["pcap", str(PCAPS / name)]) == 2
         capsys.readouterr()
         assert "Traceback" not in capsys.readouterr().err
 
