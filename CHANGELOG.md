@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0] - 2026-12-16
+
+### Added
+- `grease_versions`: list of GREASE supported-version values in the ClientHello,
+  so randomized GREASE versions that JA3 and JA4 filter out are still visible.
+- `schema_version` is now 10.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added

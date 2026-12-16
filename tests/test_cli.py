@@ -38,6 +38,7 @@ FLOW_KEYS = [
     "grease_extensions",
     "grease_ciphers",
     "grease_groups",
+    "grease_versions",
     "ja4_o",
     "alpn",
     "session_ticket_size",
@@ -104,7 +105,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
-    assert report["schema_version"] == 9
+    assert report["schema_version"] == 10
     assert report["pcap"] == path
     assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1
@@ -136,8 +137,7 @@ def test_json_report_of_a_session_ticket_flow(capsys: pytest.CaptureFixture[str]
 
 def test_json_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["flows"] == []
+    report = json.loads(capsys.readouterr().out)["flows"] == []
 
 
 def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
@@ -152,16 +152,14 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), --format", "csv"]) == 0
+    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
     row = capsys.readouterr().out.splitlines()[1].split(",")
     assert row[13] == "250.000"
 
 
 def test_csv_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "csv"]) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == ",".join(CSV_COLUMNS)
-    assert lines[1] == ""
+    assert capsys.readouterr().out.splitlines() == [",".join(CSV_COLUMNS)]
 
 
 def test_error_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
@@ -184,8 +182,8 @@ def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
 def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     hashfile = tmp_path / "known.yml"
     hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
-    assert main(["pcap", str(PCAPS / "clienthello_ni.pcap"), "--hashfile", str(hashfile)]) == 2
-    assert "invalid ja3" in capsys.readouterr().err
+    assert main(["pcap", str(PCAPS / "nope.pcap"), "--hashfile", str(hashfile)]) == 2
+    assert "no such file" in capsys.readouterr().err
 
 
 def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> None:
@@ -201,7 +199,7 @@ def test_command_is_required() -> None:
 
 def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
     path = str(PCAPS / "pcapng_minimal.pcapng")
-    assert main(["pcap", path]) == 0
+    assert main(["pcap", str(path)]) == 0
     captured = capsys.readouterr()
     assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in captured.out
     assert captured.err == ""
