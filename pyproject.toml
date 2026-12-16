@@ -63,4 +63,4 @@ branch = true
 source = ["tls_fingerprint"]
 
 [tool.coverage.report]
-exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]

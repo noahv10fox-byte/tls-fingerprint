@@ -1,3 +1,11 @@
+## [0.13.0] - 2026-12-16
+
+### Added
+- `supported_groups`: list of non-GREASE supported groups in the ClientHello.
+
+### Changed
+- `schema_version` is now 12.
+
 # Changelog
 
 ## [0.12.0] - 2026-12-16

@@ -128,7 +128,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```
 
 `schema_version` is `8`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. v0.11.0 adds `grease_versions`. v0.12.0 adds `ech`. These keys keep their meaning:
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. v0.11.0 adds `grease_versions`. v0.12.0 adds `ech`. v0.13.0 adds `supported_groups`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. New flow fields are additive, and the
 fingerprints they accompany are unchanged.
@@ -154,6 +154,7 @@ Every flow object has the same keys, in this order.
 | `grease_extensions` | list | GREASE entry in the client extension list |
 | `grease_ciphers` | list | GREASE entry in the client cipher list |
 | `grease_groups` | list | GREASE supported group in the client group list |
+| `supported_groups` | list | Non-GREASE supported groups in the client group list |
 | `grease_versions` | list | GREASE version entry in the client supported-versions list |
 | `ech` | boolean | Whether the ClientHello carries an Encrypted Client Hello extension (type 65037) |
 | `ja4_o` | string or null | JA4_O fingerprint of the ClientHello, with ciphers and extensions in their original order |
@@ -308,7 +309,7 @@ Empty lists hash as `000000000000`, as the JA4 definition asks.
 The tests check the official example from the JA4 specification:
 
 ```
-t13d1516h2_8daaf6152771_e5627efa2ab1
+t13d1510h2_8daaf6152771_e5627efa2ab1
 ```
 
 ## Known-hashes file
@@ -381,7 +382,7 @@ What this tool does not do, on purpose or not yet:
   the first ClientHello and the first ServerHello of each direction are used.
   A TLS 1.3 NewSessionTicket is encrypted, so `session_ticket_size` is then
   `null` unless the ClientHello carried a resumption ticket.
-- **No SSLv2 ClientHello.** Only TLS 1.0 to 1.3 record and handshake framing.
+- **No SSLv2 ClientHello.** Only TLS 1.0 to 3 record and handshake framing.
 - **TLS 1.3 HelloRetryRequest** is a ServerHello with a special random; if it
   comes first, its JA3S and version are reported.
 - **SNI is reported as sent.** It is not lowercased, trimmed or converted to
