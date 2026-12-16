@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0] - 2026-12-16
+
+### Added
+- `grease_groups`: list of GREASE supported-group values in the ClientHello, so
+  randomized GREASE groups that JA3 and JA4 filter out are still visible.
+- `schema_version` is now 9.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added
@@ -64,8 +71,8 @@ All notable changes to this project will be documented in this file.
 - `.github/workflows/release.yml`: tag `v*` builds wheel + sdist and publishes
   them to the GitHub release.
 - Robustness: a retransmitted ClientHello does not duplicate the flow; a
-  ClientHello without extensions yields a valid fingerprint with empty lists;
-  a file that is not a pcap exits 2 with a clear message.
+  ClientHello without extensions yields a valid fingerprint with empty lists; a
+  file that is not a pcap exits 2 with a clear message.
 
 ### Changed
 - Version bumped to 0.2.0.
@@ -76,4 +83,3 @@ All notable changes to this project will be documented in this file.
 - JA3, JA3S and JA4 fingerprints from pcap and pcapng files.
 - `pcap` command with text, JSON and CSV output.
 - Known-hashes matching via a small YAML subset.
-PY
