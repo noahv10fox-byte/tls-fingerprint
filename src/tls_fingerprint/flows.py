@@ -103,6 +103,7 @@ class Flow:
     grease_ciphers: tuple[int, ...] = ()
     grease_groups: tuple[int, ...] = ()
     grease_versions: tuple[int, ...] = ()
+    ech: bool = False
     ja4_o: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
@@ -129,6 +130,7 @@ class Flow:
             "grease_ciphers": list(self.grease_ciphers),
             "grease_groups": list(self.grease_groups),
             "grease_versions": list(self.grease_versions),
+            "ech": self.ech,
             "ja4_o": self.ja4_o,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
@@ -333,6 +335,10 @@ def _connection_flow(connection: _Connection) -> Flow | None:
                 grease_version.add(cand)
         grease_versions = tuple(sorted(grease_version))
 
+    ech: bool = False
+    if client is not None:
+        ech = any(extension.type == 65037 for extension in client.extensions)
+
     ja4_o_value: str | None = None
     if client is not None:
         ja4_o_value = fingerprints.ja4_o(client)
@@ -367,6 +373,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         grease_ciphers=grease_ciphers,
         grease_groups=grease_groups,
         grease_versions=grease_versions,
+        ech=ech,
         ja4_o=ja4_o_value,
         alpn=alpn,
         session_ticket_size=ticket,
