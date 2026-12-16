@@ -178,7 +178,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format csv
 | `src_ip` | text | Client address |
 | `src_port` | number | Client port |
 | `dst_ip` | text | Server address |
-| `dst_port` | number | Server port |
+| `dst_port` | number | Client port |
 | `tls_version` | text | Negotiated version, for example `TLS 1.3` |
 | `sni` | text | Server name as sent |
 | `alpn` | text | ALPN protocol, chosen or first offered |
@@ -190,13 +190,6 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format csv
 | `session_ticket_size` | number | Session ticket size in bytes |
 | `syn_to_client_hello_ms` | number | Handshake delay in milliseconds, 3 decimals |
 | `families` | text | Matching families joined by `|`; empty without a match |
-
-Example:
-
-```text
-src_ip,src_port,dst_ip,dst_port,tls_version,sni,alpn,ja3,ja3s,ja4,session_ticket_size,syn_to_client_hello_ms,families
-10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,e0cbeb7cfa2cd2806d3d1f9e8f99b7a5,fe475b69302a615dc799ca14fbee4f37,t13d1510h2_8daaf6152771_42e4ae2b70ac,t130200_1301_a56c5b993250,,,,
-```
 
 ### Diff two captures
 
@@ -309,7 +302,7 @@ Empty lists hash as `000000000000`, as the JA4 definition asks.
 The tests check the official example from the JA4 specification:
 
 ```
-t13d1510h2_8daaf6152771_e5627efa2ab1
+t13d1516h2_8daaf6152771_e5627efa2ab1
 ```
 
 ## Known-hashes file
@@ -382,7 +375,7 @@ What this tool does not do, on purpose or not yet:
   the first ClientHello and the first ServerHello of each direction are used.
   A TLS 1.3 NewSessionTicket is encrypted, so `session_ticket_size` is then
   `null` unless the ClientHello carried a resumption ticket.
-- **No SSLv2 ClientHello.** Only TLS 1.0 to 3 record and handshake framing.
+- **No SSLv2 ClientHello.** Only TLS 1.0 to 1.3 record and handshake framing.
 - **TLS 1.3 HelloRetryRequest** is a ServerHello with a special random; if it
   comes first, its JA3S and version are reported.
 - **SNI is reported as sent.** It is not lowercased, trimmed or converted to
