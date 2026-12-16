@@ -188,7 +188,7 @@ def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 
 def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap"), "--hashfile", str(hashfile)]) == 2
+    assert main(["pcap", str(PCAPS / "nope.pcap"), "--hashfile", "nope.yml"]) == 2
     assert "no such file" in capsys.readouterr().err
 
 
