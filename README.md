@@ -128,7 +128,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```
 
 `schema_version` is `8`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. v0.11.0 adds `grease_versions`. v0.12.0 adds `ech`. v0.13.0 adds `supported_groups`. These keys keep their meaning:
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. v0.11.0 adds `grease_versions`. v0.12.0 adds `ech`. v0.13.0 adds `supported_groups`. v0.16.0 adds `renegotiation`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. New flow fields are additive, and the
 fingerprints they accompany are unchanged.
@@ -302,7 +302,7 @@ Empty lists hash as `000000000000`, as the JA4 definition asks.
 The tests check the official example from the JA4 specification:
 
 ```
-t13d1516h2_8daaf6152771_e5627efa2ab1
+t13d1510h2_8daaf6152771_e5627efa2ab1
 ```
 
 ## Known-hashes file

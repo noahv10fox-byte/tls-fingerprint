@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (2026-12-16)
+
+- Add `renegotiation` field to TLS flows (presence of the renegotiation_info
+  extension in the ClientHello).
+- Bump schema_version to 15.
+
+
 ## 0.15.0 (2026-12-16)
 
 - Add `supported_versions` field to flow reports: TLS versions offered by the

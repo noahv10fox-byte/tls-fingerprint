@@ -106,6 +106,7 @@ class Flow:
     signature_algorithms: tuple[int, ...] = ()
     supported_versions: tuple[int, ...] = ()
     grease_versions: tuple[int, ...] = ()
+    renegotiation: bool = False
     ech: bool = False
     ja4_o: str | None = None
     alpn: str | None = None
@@ -136,6 +137,7 @@ class Flow:
             "signature_algorithms": list(self.signature_algorithms),
             "supported_versions": list(self.supported_versions),
             "grease_versions": list(self.grease_versions),
+            "renegotiation": self.renegotiation,
             "ech": self.ech,
             "ja4_o": self.ja4_o,
             "alpn": self.alpn,
@@ -365,6 +367,12 @@ def _connection_flow(connection: _Connection) -> Flow | None:
                 grease_version.add(cand)
         grease_versions = tuple(sorted(grease_version))
 
+    renegotiation: bool = False
+    if client is not None:
+        renegotiation = any(
+            extension.type in (0xFF01, 65281) for extension in client.extensions
+        )
+
     ech: bool = False
     if client is not None:
         ech = any(extension.type == 65037 for extension in client.extensions)
@@ -406,6 +414,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         signature_algorithms=signature_algorithms,
         supported_versions=supported_versions,
         grease_versions=grease_versions,
+        renegotiation=renegotiation,
         ech=ech,
         ja4_o=ja4_o_value,
         alpn=alpn,
