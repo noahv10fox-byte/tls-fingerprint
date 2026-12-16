@@ -1,15 +1,1 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "tls-fingerprint"
-version = "0.14.0"
-description = "TLS ClientHello fingerprinting from packet captures."
-readme = "README.md"
-requires-python = ">=3.9"
-license = { text = "MIT" }
-dependencies = []
-
-[project.scripts]
-tls-fingerprint = "tls_fingerprint.cli:main"
+PLACEHOLDER
