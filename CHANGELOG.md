@@ -1,3 +1,11 @@
+## [0.14.0] - 2026-12-16
+
+### Added
+- `signature_algorithms`: list of non-GREASE signature algorithms in the ClientHello.
+
+### Changed
+- `schema_version` is now 13.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added
