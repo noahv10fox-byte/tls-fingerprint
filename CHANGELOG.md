@@ -1,3 +1,10 @@
+## 0.17.0 (2026-12-16)
+
+- Add `early_data` field to TLS flows (presence of the early_data extension
+  in the ClientHello).
+- Bump schema_version to 16.
+
+
 # Changelog
 
 ## 0.16.0 (2026-12-16)
@@ -9,7 +16,7 @@
 
 ## 0.15.0 (2026-12-16)
 
-- Add `supported_versions` field to flow reports: TLS versions offered by the
+- Add `supported_versions` field to TLS flows: TLS versions offered by the
   client in the supported_versions extension, excluding GREASE values.
 - `signature_algorithms` is preserved; `schema_version` bumped to 14.
 
