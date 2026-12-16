@@ -42,15 +42,15 @@ the first four bytes.
 
 ### Example: text output
 
-Input: `tests/pcaps/client_server.pcap`, one TLS 1.3 conversation built by
+Input: `tests/pcaps/clienthello_sni.pcap`, one TLS 1.3 conversation built by
 hand (a ClientHello with SNI, then the ServerHello).
 
 ```sh
-tls-fingerprint pcap tests/pcaps/client_server.pcap --hashfile hashes/known.yml
+tls-fingerprint pcap tests/pcaps/clienthello_sni.pcap --hashfile hashes/known.yml
 ```
 
 ```text
-pcap: tests/pcaps/client_server.pcap
+pcap: tests/pcaps/clienthello_sni.pcap
 flows: 1
 matches: 1
 
@@ -128,7 +128,7 @@ tls-fingerprint pcap tests/pcaps/client_server.pcap --format json --hashfile has
 ```
 
 `schema_version` is `8`. v0.2.0 had `schema_version` 1; v0.3.0 added `ja4s`;
-v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. These keys keep their meaning:
+v0.5.0 adds `ja4x` to the flow object. v0.6.0 adds `ja4_o`. v0.7.0 adds `unknown_extensions`. v0.8.0 adds `grease_extensions`. v0.9.0 adds `grease_ciphers`. v0.10.0 adds `grease_groups`. v0.11.0 adds `grease_versions`. v0.12.0 adds `ech`. These keys keep their meaning:
 `src_ip`, `src_port`, `dst_ip`, `dst_port`, `tls_version`, `sni`, `ja3`,
 `ja3s`, `ja4`, `ja4s`, `matches`. New flow fields are additive, and the
 fingerprints they accompany are unchanged.
@@ -149,11 +149,13 @@ Every flow object has the same keys, in this order.
 | `ja3s` | string or null | JA3S of the ServerHello, 32 hex digits |
 | `ja4` | string or null | JA4 of the ClientHello, for example `t13d1510h2_8daaf6152771_42e4ae2b70ac` |
 | `ja4s` | string or null | JA4S of the ServerHello, for example `t130200_1301_a56c5b993250` |
-| `ja4x` | string or null | JA4X of the server certificate: `sha256(issuer)[:12]_sha256(subject)[:12]_sha256(extensions)[:12]`; `null` when the certificate is not visible (TLS 1.3) or absent |
+| `ja4x` | string or null | JA4X of the server certificate: `sha256(issuer)[:12]_sha256(subject)[:12]_sha256(extensions)[:12]`; `null` when the certificate is not visible (TLS 1.3) or when absent |
 | `duplicate_extensions` | array | list of extension types that appear more than once in the ClientHello |
 | `grease_extensions` | list | GREASE entry in the client extension list |
 | `grease_ciphers` | list | GREASE entry in the client cipher list |
 | `grease_groups` | list | GREASE supported group in the client group list |
+| `grease_versions` | list | GREASE version entry in the client supported-versions list |
+| `ech` | boolean | Whether the ClientHello carries an Encrypted Client Hello extension (type 65037) |
 | `ja4_o` | string or null | JA4_O fingerprint of the ClientHello, with ciphers and extensions in their original order |
 | `alpn` | string or null | selected or first offered protocol |
 | `session_ticket_size` | integer or null | Session ticket size in bytes |

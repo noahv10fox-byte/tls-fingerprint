@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0] - 2026-12-16
+
+### Added
+- `ech` field: reports whether the ClientHello carries an Encrypted Client
+  Hello extension (type 65037).
+
+### Changed
+- `schema_version` is now 11.
+
 ## [0.11.0] - 2026-12-16
 
 ### Added
@@ -10,32 +19,25 @@
 ## [0.10.0] - 2026-12-16
 
 ### Added
-- `grease_groups`: list of GREASE supported-group values in the ClientHello, so
-  randomized GREASE groups that JA3 and JA4 filter out are still visible.
-- `schema_version` is now 9.
-
-## [0.9.0] - 2026-12-15
-
-### Added
 - `grease_ciphers`: list of GREASE cipher suite values in the ClientHello, so
   randomized GREASE ciphers that JA3 and JA4 filter out are still visible.
 - `schema_version` is now 8.
 
-## [0.8.0] - 2026-12-15
+## [0.9.0] - 2026-12-15
 
 ### Added
 - `grease_extensions`: list of GREASE extension types in the ClientHello, so
   randomized GREASE values that JA3 and JA4 filter out are still visible.
 - `schema_version` is now 7.
 
-## [0.7.0] - 2026-12-14
+## [0.8.0] - 2026-12-15
 
 ### Added
 - `unknown_extensions`: list of ClientHello extension types that are not registered
   TLS extensions, so rare or custom extensions used by malware stand out.
 - `schema_version` is now 6.
 
-## [0.6.0] - 2026-12-14
+## [0.7.0] - 2026-12-14
 
 ### Added
 - `ja4_o` field in each flow: JA4 fingerprint with ciphers and extensions in
@@ -44,7 +46,7 @@
 - `schema_version` is now 5.
 
 
-## [0.5.0] - 2026-12-14
+## [0.6.0] - 2026-12-14
 
 ### Added
 - `duplicate_extensions` field in each flow: extension types that appear more than once in the ClientHello.
