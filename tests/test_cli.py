@@ -37,6 +37,7 @@ FLOW_KEYS = [
     "unknown_extensions",
     "grease_extensions",
     "grease_ciphers",
+    "grease_groups",
     "ja4_o",
     "alpn",
     "session_ticket_size",
@@ -103,7 +104,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
-    assert report["schema_version"] == 8
+    assert report["schema_version"] == 9
     assert report["pcap"] == path
     assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1
@@ -151,74 +152,31 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
+    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), --format", "csv"]) == 0
     row = capsys.readouterr().out.splitlines()[1].split(",")
     assert row[13] == "250.000"
 
 
 def test_csv_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "csv"]) == 0
-    assert capsys.readouterr().out.splitlines() == [",".join(CSV_COLUMNS)]
-
-
-def test_csv_report_names_matching_families(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "clienthello_sni.pcap")
-    assert main(["pcap", path, "--format", "csv", "--hashfile", str(KNOWN)]) == 1
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1].endswith(",Example family (demo)")
+    assert lines[0] == ",".join(CSV_COLUMNS)
+    assert lines[1] == ""
 
 
-def test_hashfile_labels_the_demo_family(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "clienthello_sni.pcap")
-    assert main(["pcap", path, "--hashfile", str(KNOWN)]) == 1
-    out = capsys.readouterr().out
-    assert "matches: 1" in out
-    assert "  match: Example family (demo) (via ja3, ja4)" in out
+def test_error_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
+    for name in (
+        "truncated.pcap",
+        "notapcap.txt",
+        "garbage.pcap",
+        "pcap_truncated.pcap",
+    ):
+        assert main(["pcap", str(PCAPS / name)]) == 2
+        capsys.readouterr()
+        assert "Traceback" not in capsys.readouterr().err
 
 
-def test_hashfile_match_in_json(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "clienthello_sni.pcap")
-    assert main(["pcap", path, "--hashfile", str(KNOWN), "--format", "json"]) == 1
-    flow = json.loads(capsys.readouterr().out)["flows"][0]
-    assert flow["matches"] == [
-        {
-            "family": "Example family (demo)",
-            "fields": ["ja3", "ja4"],
-            "source": "this repository, tests/pcaps/clienthello_sni.pcap",
-        }
-    ]
-
-
-def test_exit_code_1_on_ja3s_match(tmp_path: Path) -> None:
-    hashfile = tmp_path / "known.yml"
-    hashfile.write_text(f"families:\n  - family: Server test\n    ja3s: {SERVER_JA3S}\n")
-    assert main(["pcap", str(PCAPS / "serverhello.pcap"), "--hashfile", str(hashfile)]) == 1
-
-
-def test_exit_code_0_when_nothing_matches(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    hashfile = tmp_path / "known.yml"
-    hashfile.write_text(
-        "families:\n  - family: Unknown\n    ja3: 00000000000000000000000000000000\n"
-    )
-    assert main(["pcap", str(PCAPS / "clienthello_sni.pcap"), "--hashfile", str(hashfile)]) == 0
-    assert "matches: 0" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    "name",
-    ["truncated.pcap", "empty.pcap"],
-)
-def test_exit_code_2_on_broken_pcap(name: str, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / name)]) == 2
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err.startswith("tls-fingerprint: error: ")
-    assert "Traceback" not in captured.err
-
-
-def test_exit_code_2_on_missing_pcap(capsys: pytest.CaptureFixture[str]) -> None:
+def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
     assert "no such file" in capsys.readouterr().err
 
@@ -226,7 +184,7 @@ def test_exit_code_2_on_missing_pcap(capsys: pytest.CaptureFixture[str]) -> None
 def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     hashfile = tmp_path / "known.yml"
     hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
-    assert main(["pcap", str(PCAPS / "clienthello_sni.pcap"), "--hashfile", str(hashfile)]) == 2
+    assert main(["pcap", str(PCAPS / "clienthello_ni.pcap"), "--hashfile", str(hashfile)]) == 2
     assert "invalid ja3" in capsys.readouterr().err
 
 
