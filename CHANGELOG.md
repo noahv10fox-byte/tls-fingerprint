@@ -1,3 +1,8 @@
+## 0.17.1 (2026-12-16)
+
+- Restore valid pyproject.toml and dev extra.
+
+
 ## 0.17.0 (2026-12-16)
 
 - Add `early_data` field to TLS flows (presence of the early_data extension
