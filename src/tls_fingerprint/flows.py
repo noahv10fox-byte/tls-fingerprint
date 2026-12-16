@@ -101,6 +101,7 @@ class Flow:
     unknown_extensions: tuple[int, ...] = ()
     grease_extensions: tuple[int, ...] = ()
     grease_ciphers: tuple[int, ...] = ()
+    grease_groups: tuple[int, ...] = ()
     ja4_o: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
@@ -125,6 +126,7 @@ class Flow:
             "unknown_extensions": list(self.unknown_extensions),
             "grease_extensions": list(self.grease_extensions),
             "grease_ciphers": list(self.grease_ciphers),
+            "grease_groups": list(self.grease_groups),
             "ja4_o": self.ja4_o,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
@@ -313,6 +315,14 @@ def _connection_flow(connection: _Connection) -> Flow | None:
                 grease_cipher.add(cipher)
         grease_ciphers = tuple(sorted(grease_cipher))
 
+    grease_groups: tuple[int, ...] = ()
+    if client is not None:
+        grease_group: set[int] = set()
+        for group in client.supported_groups():
+            if tls.is_grease(group):
+                grease_group.add(group)
+        grease_groups = tuple(sorted(grease_group))
+
     ja4_o_value: str | None = None
     if client is not None:
         ja4_o_value = fingerprints.ja4_o(client)
@@ -345,6 +355,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         unknown_extensions=unknown_extensions,
         grease_extensions=grease_extensions,
         grease_ciphers=grease_ciphers,
+        grease_groups=grease_groups,
         ja4_o=ja4_o_value,
         alpn=alpn,
         session_ticket_size=ticket,
