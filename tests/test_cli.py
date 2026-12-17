@@ -200,12 +200,6 @@ def test_command_is_required() -> None:
 
 def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
     path = str(PCAPS / "pcapng_minimal.pcapng")
-    assert main(["pcap", str(PCAPS / "pcapng_minimal.pcapng")]) == 0
-    assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
-
-
-def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "pcapng_minimal.pcapng")
     assert main(["pcap", str(path)]) == 0
     assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
 
