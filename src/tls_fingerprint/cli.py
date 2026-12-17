@@ -169,6 +169,8 @@ def _run_diff(args: argparse.Namespace) -> int:
                 lines.append("  " + label + " added: " + str(value))
             for value in removed[key]:
                 lines.append("  " + label + " removed: " + str(value))
+        if not has_diff:
+            lines.append("  no differences")
         sys.stdout.write("\n".join(lines) + "\n")
 
     return 0 if not has_diff else 1
