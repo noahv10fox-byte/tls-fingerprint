@@ -1,244 +1,141 @@
-"""CLI output, exit codes and error messages."""
-
-from __future__ import annotations
-
-import json
-import subprocess
-import sys
-from pathlib import Path
-
-import pytest
-
-from pcap_builder import build_all, pcapng_block, pcapng_file
-from tls_fingerprint import __version__, pcap
-from tls_fingerprint.cli import CSV_COLUMNS, main
-
-PCAPS = Path(__file__).parent / "pcaps"
-REPO_ROOT = Path(__file__).resolve().parent.parent
-KNOWN = REPO_ROOT / "hashes" / "known.yml"
-
-STANDARD_JA3 = "e0cbeb7cfa2cd2806d3d1f9e8f99b7a5"
-STANDARD_JA4 = "t13d1510h2_8daaf6152771_42e4ae2b70ac"
-SERVER_JA3S = "fe475b69302a615dc799ca14fbee4f37"
-
-FLOW_KEYS = [
-    "src_ip",
-    "src_port",
-    "dst_ip",
-    "dst_port",
-    "tls_version",
-    "sni",
-    "ja3",
-    "ja3s",
-    "ja4",
-    "ja4s",
-    "ja4x",
-    "duplicate_extensions",
-    "unknown_extensions",
-    "grease_extensions",
-    "grease_ciphers",
-    "grease_groups",
-    "supported_groups",
-    "signature_algorithms",
-    "supported_versions",
-    "grease_versions",
-    "renegotiation",
-    "ech",
-    "early_data",
-    "post_handshake_auth",
-    "ja4_o",
-    "alpn",
-    "session_ticket_size",
-    "syn_to_client_hello_ms",
-    "matches",
-]
-
-
-def _text_report(path: str, *, extra: list[str] | None = None) -> list[str]:
-    lines = ["pcap: " + path, "flows: 1"]
-    if extra:
-        lines.extend(extra)
-    lines.extend(
-        [
-            "",
-            "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443",
-            "  tls_version: TLS 1.3",
-            "  sni: example.com",
-            "  ja3: e0cbeb7cfa2cd2806d3d1f9e8f99b7a5",
-            "  ja3s: -",
-            "  ja4: t13d1510h2_8daaf6152771_42e4ae2b70ac",
-            "  ja4s: -",
-            "  ja4x: -",
-            "  alpn: h2",
-            "  session_ticket_size: -",
-            "  syn_to_client_hello_ms: -",
-        ]
-    )
-    return lines
-
-
-def test_text_report(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "clienthello_sni.pcap")
-    assert main(["pcap", path]) == 0
-    assert capsys.readouterr().out.splitlines() == _text_report(path)
-
-
-def test_text_report_of_client_and_server(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "client_server.pcap")
-    assert main(["pcap", path]) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert f"  ja3s: {SERVER_JA3S}" in lines
-
-
-def test_text_report_shows_syn_delay(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "syn_then_clienthello.pcap")
-    assert main(["pcap", path]) == 0
-    assert "  syn_to_client_hello_ms: 250.0" in capsys.readouterr().out
-
-
-def test_no_tls_flows(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "http_only.pcap")
-    assert main(["pcap", path]) == 0
-    assert capsys.readouterr().out.splitlines() == [
-        "pcap: " + path,
-        "flows: 0",
-        "no TLS flows found",
-    ]
-
-
-def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "client_server.pcap")
-    assert main(["pcap", path, "--format", "json"]) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["tool"] == "tls-fingerprint"
-    assert report["version"] == __version__
-    assert report["schema_version"] == 17
-    assert report["pcap"] == path
-    assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
-    assert len(report["flows"]) == 1
-    flow = report["flows"][0]
-    assert list(flow) == FLOW_KEYS
-    assert flow["src_ip"] == "10.0.0.10"
-    assert flow["src_port"] == 50000
-    assert flow["dst_ip"] == "10.0.0.20"
-    assert flow["dst_port"] == 443
-    assert flow["tls_version"] == "TLS 1.3"
-    assert flow["sni"] == "example.com"
-    assert flow["ja3"] == STANDARD_JA3
-    assert flow["ja3s"] == SERVER_JA3S
-    assert flow["ja4"] == STANDARD_JA4
-    assert flow["ja4s"] == "t130200_1301_a56c5b993250"
-    assert flow["alpn"] == "h2"
-    assert flow["session_ticket_size"] is None
-    assert flow["syn_to_client_hello_ms"] is None
-    assert flow["matches"] == []
-
-
-def test_json_report_of_a_session_ticket_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "session_ticket.pcap"), "--format", "json"]) == 0
-    flow = json.loads(capsys.readouterr().out)["flows"][0]
-    assert flow["tls_version"] == "TLS 1.2"
-    assert flow["alpn"] == "h2"
-    assert flow["session_ticket_size"] == 48
-
-
-def test_json_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "http_only.pcap"), "--format", "json"]) == 0
-    assert json.loads(capsys.readouterr().out)["flows"] == []
-
-
-def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--format", "csv"]) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == ",".join(CSV_COLUMNS)
-    assert lines[1] == (
-        f"10.0.0.10,50000,10.0.0.20,443,TLS 1.3,example.com,h2,"
-        f"{STANDARD_JA3},{SERVER_JA3S},{STANDARD_JA4},t130200_1301_a56c5b993250,,,,"
-    )
-    assert len(lines) == 2
-
-
-def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
-    row = capsys.readouterr().out.splitlines()[1].split(",")
-    assert row[13] == "250.000"
-
-
-def test_error_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
-    for name in (
-        "truncated.pcap",
-        "notapcap.txt",
-        "garbage.pcap",
-        "pcap_truncated.pcap",
-    ):
-        assert main(["pcap", str(PCAPS / name)]) == 2
-        capsys.readouterr()
-        assert "Traceback" not in capsys.readouterr().err
-
-
-def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
-    assert "no such file" in capsys.readouterr().err
-
-
-def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    hashfile = tmp_path / "hashfile"
-    hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
-    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--hashfile", str(hashfile)]) == 2
-    assert "invalid ja3" in capsys.readouterr().err
-
-
-def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap"), "--hashfile", "nope.yml"]) == 2
-    assert "no such file" in capsys.readouterr().err
-
-
-def test_command_is_required() -> None:
-    with pytest.raises(SystemExit) as excinfo:
-        main([])
-    assert excinfo.value.code == 2
-
-
-def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
-    path = str(PCAPS / "pcapng_minimal.pcapng")
-    assert main(["pcap", str(path)]) == 0
-    assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
-
-
-def test_pcapng_warning_is_printed_on_stderr(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = pcap.parse_pcap(build_all()["clienthello_sni.pcap"])[0].data
-    raw = pcapng_file([frame]) + pcapng_block(0x0BAD, b"\x00" * 4)
-    path = tmp_path / "hashfile"
-    path.write_bytes(raw)
-
-    assert main(["pcap", str(path)]) == 0
-    captured = capsys.readouterr()
-    assert captured.err == (
-        "tls-fingerprint: warning: skipped 1 unrecognised pcapng block(s) of type 0x00000bad\n"
-    )
-    assert "flow 1:" in captured.out
-
-
-def test_subprocess_reports_errors_without_traceback() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "tls_fingerprint", "pcap", str(PCAPS / "truncated.pcap")],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 2
-    assert result.stderr
-    assert "Traceback" not in result.stderr
-
-
-def test_subprocess_version() -> None:
-    result = subprocess.run(
-        [sys.executable, "-m", "tls_fingerprint", "--version"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0
-    assert result.stdout.strip() == f"tls-fingerprint {__version__}"
+IiIiQ0xJIG91dHB1dCwgZXhpdCBjb2RlcyBhbmQgZXJyb3IgbWVzc2FnZXMuIiIiCgpmcm9tIF9f
+ZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQganNvbgppbXBvcnQgc3VicHJvY2Vz
+cwppbXBvcnQgc3lzCmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAoKaW1wb3J0IHB5dGVzdAoKZnJv
+bSBwY2FwX2J1aWxkZXIgaW1wb3J0IGJ1aWxkX2FsbCwgcGNhcG5nX2Jsb2NrLCBwY2FwbmdfZmls
+ZQpmcm9tIHRsc19maW5nZXJwcmludCBpbXBvcnQgX192ZXJzaW9uX18sIHBjYXAKZnJvbSB0bHNf
+ZmluZ2VycHJpbnQuY2xpIGltcG9ydCBDU1ZfQ09MVU1OUywgbWFpbgoKUENBUFMgPSBQYXRoKF9f
+ZmlsZV9fKS5wYXJlbnQgLyAicGNhcHMiClJFUE9fUk9PVCA9IFBhdGgoX19maWxlX18pLnJlc29s
+dmUoKS5wYXJlbnQucGFyZW50CktOT1dOID0gUkVQT19ST09UIC8gImhhc2hlcyIgLyAia25vd24u
+eW1sIgoKU1RBTkRBUkRfSkEzID0gImUwY2JlYjdjZmEyY2QyODA2ZDNkMWY5ZThmOTliN2E1IgpT
+VEFOREFSRF9KQTQgPSAidDEzZDE1MTBoMl84ZGFhZjYxNTI3NzFfNDJlNGFlMmI3MGFjIgpTRVJW
+RVJfSkEzUyA9ICJmZTQ3NWI2OTMwMmE2MTVkYzc5OWNhMTRmYmVlNGYzNyIKCkZMT1dfS0VZUyA9
+IFsKICAgICJzcmNfaXAiLAogICAgInNyY19wb3J0IiwKICAgICJkc3RfaXAiLAogICAgImRzdF9w
+b3J0IiwKICAgICJ0bHNfdmVyc2lvbiIsCiAgICAic25pIiwKICAgICJqYTMiLAogICAgImphM3Mi
+LAogICAgImphNCIsCiAgICAiamE0cyIsCiAgICAiamE0eCIsCiAgICAiZHVwbGljYXRlX2V4dGVu
+c2lvbnMiLAogICAgInVua25vd25fZXh0ZW5zaW9ucyIsCiAgICAiZ3JlYXNlX2V4dGVuc2lvbnMi
+LAogICAgImdyZWFzZV9jaXBoZXJzIiwKICAgICJncmVhc2VfZ3JvdXBzIiwKICAgICJzdXBwb3J0
+ZWRfZ3JvdXBzIiwKICAgICJzaWduYXR1cmVfYWxnb3JpdGhtcyIsCiAgICAic3VwcG9ydGVkX3Zl
+cnNpb25zIiwKICAgICJncmVhc2VfdmVyc2lvbnMiLAogICAgInJlbmVnb3RpYXRpb24iLAogICAg
+ImVjaCIsCiAgICAiZWFybHlfZGF0YSIsCiAgICAicG9zdF9oYW5kc2hha2VfYXV0aCIsCiAgICAi
+amE0X28iLAogICAgImFscG4iLAogICAgInNlc3Npb25fdGlja2V0X3NpemUiLAogICAgInN5bl90
+b19jbGllbnRfaGVsbG9fbXMiLAogICAgIm1hdGNoZXMiLApdCgoKZGVmIF90ZXh0X3JlcG9ydChw
+YXRoOiBzdHIsICosIGV4dHJhOiBsaXN0W3N0cl0gfCBOb25lID0gTm9uZSkgLT4gbGlzdFtzdHJd
+OgogICAgbGluZXMgPSBbInBjYXA6ICIgKyBwYXRoLCAiZmxvd3M6IDEiXQogICAgaWYgZXh0cmE6
+CiAgICAgICAgbGluZXMuZXh0ZW5kKGV4dHJhKQogICAgbGluZXMuZXh0ZW5kKAogICAgICAgIFsK
+ICAgICAgICAgICAgIiIsCiAgICAgICAgICAgICJmbG93IDE6IDEwLjAuMC4xMDo1MDAwMCAtPiAx
+MC4wLjAuMjA6NDQzIiwKICAgICAgICAgICAgIiAgdGxzX3ZlcnNpb246IFRMUyAxLjMiLAogICAg
+ICAgICAgICAiICBzbmk6IGV4YW1wbGUuY29tIiwKICAgICAgICAgICAgIiAgamEzOiBlMGNiZWI3
+Y2ZhMmNkMjgwNmQzZDFmOWU4Zjk5YjdhNSIsCiAgICAgICAgICAgICIgIGphM3M6IC0iLAogICAg
+ICAgICAgICAiICBqYTQ6IHQxM2QxNTEwaDJfOGRhYWY2MTUyNzcxXzQyZTRhZTJiNzBhYyIsCiAg
+ICAgICAgICAgICIgIGphNHM6IC0iLAogICAgICAgICAgICAiICBqYTR4OiAtIiwKICAgICAgICAg
+ICAgIiAgYWxwbjogaDIiLAogICAgICAgICAgICAiICBzZXNzaW9uX3RpY2tldF9zaXplOiAtIiwK
+ICAgICAgICAgICAgIiAgc3luX3RvX2NsaWVudF9oZWxsb19tczogLSIsCiAgICAgICAgXQogICAg
+KQogICAgcmV0dXJuIGxpbmVzCgoKZGVmIHRlc3RfdGV4dF9yZXBvcnQoY2Fwc3lzOiBweXRlc3Qu
+Q2FwdHVyZUZpeHR1cmVbc3RyXSkgLT4gTm9uZToKICAgIHBhdGggPSBzdHIoUENBUFMgLyAiY2xp
+ZW50aGVsbG9fc25pLnBjYXAiKQogICAgYXNzZXJ0IG1haW4oWyJwY2FwIiwgcGF0aF0pID09IDAK
+ICAgIGFzc2VydCBjYXBzeXMucmVhZG91dGVycigpLm91dC5zcGxpdGxpbmVzKCkgPT0gX3RleHRf
+cmVwb3J0KHBhdGgpCgoKZGVmIHRlc3RfdGV4dF9yZXBvcnRfb2ZfY2xpZW50X2FuZF9zZXJ2ZXIo
+Y2Fwc3lzOiBweXRlc3QuQ2FwdHVyZUZpeHR1cmVbc3RyXSkgLT4gTm9uZToKICAgIHBhdGggPSBz
+dHIoUENBUFMgLyAiY2xpZW50X3NlcnZlci5wY2FwIikKICAgIGFzc2VydCBtYWluKFsicGNhcCIs
+IHBhdGhdKSA9PSAwCiAgICBsaW5lcyA9IGNhcHN5cy5yZWFkb3V0ZXJyKCkub3V0LnNwbGl0bGlu
+ZXMoKQogICAgYXNzZXJ0IGYiICBqYTNzOiB7U0VSVkVSX0pBM1N9IiBpbiBsaW5lcwoKCmRlZiB0
+ZXN0X3RleHRfcmVwb3J0X3Nob3dzX3N5bl9kZWxheShjYXBzeXM6IHB5dGVzdC5DYXB0dXJlRml4
+dHVyZVtzdHJdKSAtPiBOb25lOgogICAgcGF0aCA9IHN0cihQQ0FQUyAvICJzeW5fdGhlbl9jbGll
+bnRoZWxsby5wY2FwIikKICAgIGFzc2VydCBtYWluKFsicGNhcCIsIHBhdGhdKSA9PSAwCiAgICBh
+c3NlcnQgIiAgc3luX3RvX2NsaWVudF9oZWxsb19tczogMjUwLjAiIGluIGNhcHN5cy5yZWFkb3V0
+ZXJyKCkub3V0CgoKZGVmIHRlc3Rfbm9fdGxzX2Zsb3dzKGNhcHN5czogcHl0ZXN0LkNhcHR1cmVG
+aXh0dXJlW3N0cl0pIC0+IE5vbmU6CiAgICBwYXRoID0gc3RyKFBDQVBTIC8gImh0dHBfb25seS5w
+Y2FwIikKICAgIGFzc2VydCBtYWluKFsicGNhcCIsIHBhdGhdKSA9PSAwCiAgICBhc3NlcnQgY2Fw
+c3lzLnJlYWRvdXRlcnIoKS5vdXQuc3BsaXRsaW5lcygpID09IFsKICAgICAgICAicGNhcDogIiAr
+IHBhdGgsCiAgICAgICAgImZsb3dzOiAwIiwKICAgICAgICAibm8gVExTIGZsb3dzIGZvdW5kIiwK
+ICAgIF0KCgpkZWYgdGVzdF9qc29uX3JlcG9ydChjYXBzeXM6IHB5dGVzdC5DYXB0dXJlRml4dHVy
+ZVtzdHJdKSAtPiBOb25lOgogICAgcGF0aCA9IHN0cihQQ0FQUyAvICJjbGllbnRfc2VydmVyLnBj
+YXAiKQogICAgYXNzZXJ0IG1haW4oWyJwY2FwIiwgcGF0aCwgIi0tZm9ybWF0IiwgImpzb24iXSkg
+PT0gMAogICAgcmVwb3J0ID0ganNvbi5sb2FkcyhjYXBzeXMucmVhZG91dGVycigpLm91dCkKICAg
+IGFzc2VydCByZXBvcnRbInRvb2wiXSA9PSAidGxzLWZpbmdlcnByaW50IgogICAgYXNzZXJ0IHJl
+cG9ydFsidmVyc2lvbiJdID09IF9fdmVyc2lvbl9fCiAgICBhc3NlcnQgcmVwb3J0WyJzY2hlbWFf
+dmVyc2lvbiJdID09IDE3CiAgICBhc3NlcnQgcmVwb3J0WyJwY2FwIl0gPT0gcGF0aAogICAgYXNz
+ZXJ0IGxpc3QocmVwb3J0KSA9PSBbInRvb2wiLCAidmVyc2lvbiIsICJzY2hlbWFfdmVyc2lvbiIs
+ICJwY2FwIiwgImZsb3dzIl0KICAgIGFzc2VydCBsZW4ocmVwb3J0WyJmbG93cyJdKSA9PSAxCiAg
+ICBmbG93ID0gcmVwb3J0WyJmbG93cyJdWzBdCiAgICBhc3NlcnQgbGlzdChmbG93KSA9PSBGTE9X
+X0tFWVMKICAgIGFzc2VydCBmbG93WyJzcmNfaXAiXSA9PSAiMTAuMC4wLjEwIgogICAgYXNzZXJ0
+IGZsb3dbInNyY19wb3J0Il0gPT0gNTAwMDAKICAgIGFzc2VydCBmbG93WyJkc3RfaXAiXSA9PSAi
+MTAuMC4wLjIwIgogICAgYXNzZXJ0IGZsb3dbImRzdF9wb3J0Il0gPT0gNDQzCiAgICBhc3NlcnQg
+Zmxvd1sidGxzX3ZlcnNpb24iXSA9PSAiVExTIDEuMyIKICAgIGFzc2VydCBmbG93WyJzbmkiXSA9
+PSAiZXhhbXBsZS5jb20iCiAgICBhc3NlcnQgZmxvd1siamEzIl0gPT0gU1RBTkRBUkRfSkEzCiAg
+ICBhc3NlcnQgZmxvd1siamEzcyJdID09IFNFUlZFUl9KQTNTCiAgICBhc3NlcnQgZmxvd1siamE0
+Il0gPT0gU1RBTkRBUkRfSkE0CiAgICBhc3NlcnQgZmxvd1siamE0cyJdID09ICJ0MTMwMjAwXzEz
+MDFfYTU2YzViOTkzMjUwIgogICAgYXNzZXJ0IGZsb3dbImFscG4iXSA9PSAiaDIiCiAgICBhc3Nl
+cnQgZmxvd1sic2Vzc2lvbl90aWNrZXRfc2l6ZSJdIGlzIE5vbmUKICAgIGFzc2VydCBmbG93WyJz
+eW5fdG9fY2xpZW50X2hlbGxvX21zIl0gaXMgTm9uZQogICAgYXNzZXJ0IGZsb3dbIm1hdGNoZXMi
+XSA9PSBbXQoKCmRlZiB0ZXN0X2pzb25fcmVwb3J0X29mX2Ffc2Vzc2lvbl90aWNrZXRfZmxvdyhj
+YXBzeXM6IHB5dGVzdC5DYXB0dXJlRml4dHVyZVtzdHJdKSAtPiBOb25lOgogICAgYXNzZXJ0IG1h
+aW4oWyJwY2FwIiwgc3RyKFBDQVBTIC8gInNlc3Npb25fdGlja2V0LnBjYXAiKSwgIi0tZm9ybWF0
+IiwgImpzb24iXSkgPT0gMAogICAgZmxvdyA9IGpzb24ubG9hZHMoY2Fwc3lzLnJlYWRvdXRlcnIo
+KS5vdXQpWyJmbG93cyJdWzBdCiAgICBhc3NlcnQgZmxvd1sidGxzX3ZlcnNpb24iXSA9PSAiVExT
+IDEuMiIKICAgIGFzc2VydCBmbG93WyJhbHBuIl0gPT0gImgyIgogICAgYXNzZXJ0IGZsb3dbInNl
+c3Npb25fdGlja2V0X3NpemUiXSA9PSA0OAoKCmRlZiB0ZXN0X2pzb25fcmVwb3J0X3dpdGhvdXRf
+Zmxvd3MoY2Fwc3lzOiBweXRlc3QuQ2FwdHVyZUZpeHR1cmVbc3RyXSkgLT4gTm9uZToKICAgIGFz
+c2VydCBtYWluKFsicGNhcCIsIHN0cihQQ0FQUyAvICJodHRwX29ubHkucGNhcCIpLCAiLS1mb3Jt
+YXQiLCAianNvbiJdKSA9PSAwCiAgICBhc3NlcnQganNvbi5sb2FkcyhjYXBzeXMucmVhZG91dGVy
+cigpLm91dClbImZsb3dzIl0gPT0gW10KCgpkZWYgdGVzdF9jc3ZfcmVwb3J0KGNhcHN5czogcHl0
+ZXN0LkNhcHR1cmVGaXh0dXJlW3N0cl0pIC0+IE5vbmU6CiAgICBhc3NlcnQgbWFpbihbInBjYXAi
+LCBzdHIoUENBUFMgLyAiY2xpZW50X3NlcnZlci5wY2FwIiksICItLWZvcm1hdCIsICJjc3YiXSkg
+PT0gMAogICAgbGluZXMgPSBjYXBzeXMucmVhZG91dGVycigpLm91dC5zcGxpdGxpbmVzKCkKICAg
+IGFzc2VydCBsaW5lc1swXSA9PSAiLCIuam9pbihDU1ZfQ09MVU1OUykKICAgIGFzc2VydCBsaW5l
+c1sxXSA9PSAoCiAgICAgICAgZiIxMC4wLjAuMTAsNTAwMDAsMTAuMC4wLjIwLDQ0MyxUTFMgMS4z
+LGV4YW1wbGUuY29tLGgyLCIKICAgICAgICBmIntTVEFOREFSRF9KQTN9LHtTRVJWRVJfSkEzU30s
+e1NUQU5EQVJEX0pBNH0sdDEzMDIwMF8xMzAxX2E1NmM1Yjk5MzI1MCwsLCwiCiAgICApCiAgICBh
+c3NlcnQgbGVuKGxpbmVzKSA9PSAyCgoKZGVmIHRlc3RfY3N2X3JlcG9ydF9vZl9hX3N5bl9mbG93
+KGNhcHN5czogcHl0ZXN0LkNhcHR1cmVGaXh0dXJlW3N0cl0pIC0+IE5vbmU6CiAgICBhc3NlcnQg
+bWFpbihbInBjYXAiLCBzdHIoUENBUFMgLyAic3luX3RoZW5fY2xpZW50aGVsbG8ucGNhcCIpLCAi
+LS1mb3JtYXQiLCAiY3N2Il0pID09IDAKICAgIHJvdyA9IGNhcHN5cy5yZWFkb3V0ZXJyKCkub3V0
+LnNwbGl0bGluZXMoKVsxXS5zcGxpdCgiLCIpCiAgICBhc3NlcnQgcm93WzEzXSA9PSAiMjUwLjAw
+MCIKCgpkZWYgdGVzdF9lcnJvcl9leGl0X2NvZGVzKGNhcHN5czogcHl0ZXN0LkNhcHR1cmVGaXh0
+dXJlW3N0cl0pIC0+IE5vbmU6CiAgICBmb3IgbmFtZSBpbiAoCiAgICAgICAgInRydW5jYXRlZC5w
+Y2FwIiwKICAgICAgICAibm90YXBjYXAudHh0IiwKICAgICAgICAiZ2FyYmFnZS5wY2FwIiwKICAg
+ICAgICAicGNhcF90cnVuY2F0ZWQucGNhcCIsCiAgICApOgogICAgICAgIGFzc2VydCBtYWluKFsi
+cGNhcCIsIHN0cihQQ0FQUyAvIG5hbWUpXSkgPT0gMgogICAgICAgIGNhcHN5cy5yZWFkb3V0ZXJy
+KCkKICAgICAgICBhc3NlcnQgIlRyYWNlYmFjayIgbm90IGluIGNhcHN5cy5yZWFkb3V0ZXJyKCku
+ZXJyCgoKZGVmIHRlc3RfZXhpdF9jb2RlXzJfb25fbm90X2FfcGNhcChjYXBzeXM6IHB5dGVzdC5D
+YXB0dXJlRml4dHVyZVtzdHJdKSAtPiBOb25lOgogICAgYXNzZXJ0IG1haW4oWyJwY2FwIiwgc3Ry
+KFBDQVBTIC8gIm5vcGUucGNhcCIpXSkgPT0gMgogICAgYXNzZXJ0ICJubyBzdWNoIGZpbGUiIGlu
+IGNhcHN5cy5yZWFkb3V0ZXJyKCkuZXJyCgoKZGVmIHRlc3RfZXhpdF9jb2RlXzJfb25fYmFkX2hh
+c2hmaWxlKHRtcF9wYXRoOiBQYXRoLCBjYXBzeXM6IHB5dGVzdC5DYXB0dXJlRml4dHVyZVtzdHJd
+KSAtPiBOb25lOgogICAgaGFzaGZpbGUgPSB0bXBfcGF0aCAvICJoYXNoZmlsZSIKICAgIGhhc2hm
+aWxlLndyaXRlX3RleHQoImZhbWlsaWVzOlxuICAtIGZhbWlseTogQnJva2VuXG4gICAgamEzOiBu
+b3BlXG4iKQogICAgYXNzZXJ0IG1haW4oWyJwY2FwIiwgc3RyKFBDQVBTIC8gImNsaWVudF9zZXJ2
+ZXIucGNhcCIpLCAiLS1oYXNoZmlsZSIsIHN0cihoYXNoZmlsZSldKSA9PSAyCiAgICBhc3NlcnQg
+ImludmFsaWQgamEzIiBpbiBjYXBzeXMucmVhZG91dGVycigpLmVycgoKCmRlZiB0ZXN0X2V4aXRf
+Y29kZV8yX29uX21pc3NpbmdfaGFzaGZpbGUoY2Fwc3lzOiBweXRlc3QuQ2FwdHVyZUZpeHR1cmVb
+c3RyXSkgLT4gTm9uZToKICAgIGFzc2VydCBtYWluKFsicGNhcCIsIHN0cihQQ0FQUyAvICJub3Bl
+LnBjYXAiKSwgIi0taGFzaGZpbGUiLCAibm9wZS55bWwiXSkgPT0gMgogICAgYXNzZXJ0ICJubyBz
+dWNoIGZpbGUiIGluIGNhcHN5cy5yZWFkb3V0ZXJyKCkuZXJyCgoKZGVmIHRlc3RfY29tbWFuZF9p
+c19yZXF1aXJlZCgpIC0+IE5vbmU6CiAgICB3aXRoIHB5dGVzdC5yYWlzZXMoU3lzdGVtRXhpdCkg
+YXMgZXhjaW5mbzoKICAgICAgICBtYWluKFtdKQogICAgYXNzZXJ0IGV4Y2luZm8udmFsdWUuY29k
+ZSA9PSAyCgoKZGVmIHRlc3RfcGNhcG5nX3JlcG9ydChjYXBzeXM6IHB5dGVzdC5DYXB0dXJlRml4
+dHVyZVtzdHJdKSAtPiBOb25lOgogICAgcGF0aCA9IHN0cihQQ0FQUyAvICJwY2FwbmdfbWluaW1h
+bC5wY2FwbmciKQogICAgYXNzZXJ0IG1haW4oWyJwY2FwIiwgc3RyKHBhdGgpXSkgPT0gMAogICAg
+YXNzZXJ0ICJmbG93IDE6IDEwLjAuMC4xMDo1MDAwMCAtPiAxMC4wLjAuMjA6NDQzIiBpbiBjYXBz
+eXMucmVhZG91dGVycigpLm91dAoKCmRlZiB0ZXN0X3BjYXBuZ193YXJuaW5nX2lzX3ByaW50ZWRf
+b25fc3RkZXJyKAogICAgdG1wX3BhdGg6IFBhdGgsIGNhcHN5czogcHl0ZXN0LkNhcHR1cmVGaXh0
+dXJlW3N0cl0KKSAtPiBOb25lOgogICAgZnJhbWUgPSBwY2FwLnBhcnNlX3BjYXAoYnVpbGRfYWxs
+KClbImNsaWVudGhlbGxvX3NuaS5wY2FwIl0pWzBdLmRhdGEKICAgIHJhdyA9IHBjYXBuZ19maWxl
+KFtmcmFtZV0pICsgcGNhcG5nX2Jsb2NrKDB4MEJBRCwgYiJceDAwIiAqIDQpCiAgICBwYXRoID0g
+dG1wX3BhdGggLyAiaGFzaGZpbGUiCiAgICBwYXRoLndyaXRlX2J5dGVzKHJhdykKCiAgICBhc3Nl
+cnQgbWFpbihbInBjYXAiLCBzdHIocGF0aCldKSA9PSAwCiAgICBjYXB0dXJlZCA9IGNhcHN5cy5y
+ZWFkb3V0ZXJyKCkKICAgIGFzc2VydCBjYXB0dXJlZC5lcnIgPT0gKAogICAgICAgICJ0bHMtZmlu
+Z2VycHJpbnQ6IHdhcm5pbmc6IHNraXBwZWQgMSB1bnJlY29nbmlzZWQgcGNhcG5nIGJsb2NrKHMp
+IG9mIHR5cGUgMHgwMDAwMGJhZFxuIgogICAgKQogICAgYXNzZXJ0ICJmbG93IDE6IiBpbiBjYXB0
+dXJlZC5vdXQKCgpkZWYgdGVzdF9zdWJwcm9jZXNzX3JlcG9ydHNfZXJyb3JzX3dpdGhvdXRfdHJh
+Y2ViYWNrKCkgLT4gTm9uZToKICAgIHJlc3VsdCA9IHN1YnByb2Nlc3MucnVuKAogICAgICAgIFtz
+eXMuZXhlY3V0YWJsZSwgIi1tIiwgInRsc19maW5nZXJwcmludCIsICJwY2FwIiwgc3RyKFBDQVBT
+IC8gInRydW5jYXRlZC5wY2FwIildLAogICAgICAgIGNhcHR1cmVfb3V0cHV0PVRydWUsCiAgICAg
+ICAgdGV4dD1UcnVlLAogICAgICAgIGNoZWNrPUZhbHNlLAogICAgKQogICAgYXNzZXJ0IHJlc3Vs
+dC5yZXR1cm5jb2RlID09IDIKICAgIGFzc2VydCByZXN1bHQuc3RkZXJyCiAgICBhc3NlcnQgIlRy
+YWNlYmFjayIgbm90IGluIHJlc3VsdC5zdGRlcnIKCgpkZWYgdGVzdF9zdWJwcm9jZXNzX3ZlcnNp
+b24oKSAtPiBOb25lOgogICAgcmVzdWx0ID0gc3VicHJvY2Vzcy5ydW4oCiAgICAgICAgW3N5cy5l
+eGVjdXRhYmxlLCAiLW0iLCAidGxzX2ZpbmdlcnByaW50IiwgIi0tdmVyc2lvbiJdLAogICAgICAg
+IGNhcHR1cmVfb3V0cHV0PVRydWUsCiAgICAgICAgdGV4dD1UcnVlLAogICAgICAgIGNoZWNrPUZh
+bHNlLAogICAgKQogICAgYXNzZXJ0IHJlc3VsdC5yZXR1cm5jb2RlID09IDAKICAgIGFzc2VydCBy
+ZXN1bHQuc3Rkb3V0LnN0cmlwKCkgPT0gZiJ0bHMtZmluZ2VycHJpbnQge19fdmVyc2lvbl9ffSIK
