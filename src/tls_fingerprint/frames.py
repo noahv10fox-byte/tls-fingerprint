@@ -106,7 +106,9 @@ def _parse_ipv4(data: bytes, timestamp: float) -> Segment | None:
     # and reassembly is out of scope.
     if flags_fragment & 0x1FFF or flags_fragment & 0x2000:
         return None
-    end = len(data) if total_len < header_len else min(len(data), total_len)
+    if total_len and total_len < header_len:
+        return None
+    end = len(data) if not total_len else min(len(data), total_len)
     try:
         src_ip = str(ipaddress.IPv4Address(data[12:16]))
         dst_ip = str(ipaddress.IPv4Address(data[16:20]))
