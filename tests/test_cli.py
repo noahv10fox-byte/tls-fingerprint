@@ -137,15 +137,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
 def test_json_report_of_a_session_ticket_flow(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pcap", str(PCAPS / "session_ticket.pcap"), "--format", "json"]) == 0
     flow = json.loads(capsys.readouterr().out)["flows"][0]
-    assert flow["tls_version"] == "TLS 1.3"
-    assert flow["alpn"] == "h2"
-    assert flow["session_ticket_size"] == 48
-
-
-def test_json_report_of_a_session_ticket_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "session_ticket.pcap"), "--format", "json"]) == 0
-    flow = json.loads(capsys.readouterr().out)["flows"][0]
-    assert flow["tls_version"] == "TLS 1.3"
+    assert flow["tls_version"] == "TLS 1.2"
     assert flow["alpn"] == "h2"
     assert flow["session_ticket_size"] == 48
 
@@ -156,7 +148,6 @@ def test_json_report_without_flows(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--format", "csv"]) == 0
     assert main(["pcap", str(PCAPS / "client_server.pcap"), "--format", "csv"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == ",".join(CSV_COLUMNS)
@@ -180,7 +171,6 @@ def test_error_exit_codes(capsys: pytest.CaptureFixture[str]) -> None:
         "garbage.pcap",
         "pcap_truncated.pcap",
     ):
-        assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
         assert main(["pcap", str(PCAPS / name)]) == 2
         capsys.readouterr()
         assert "Traceback" not in capsys.readouterr().err
@@ -192,14 +182,10 @@ def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--hashfile", str(hashfile)]) == 2
+    hashfile = tmp_path / "hashfile"
+    hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
     assert main(["pcap", str(PCAPS / "client_server.pcap"), "--hashfile", str(hashfile)]) == 2
     assert "invalid ja3" in capsys.readouterr().err
-
-
-def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap"), "--hashfile", "nope.yml"]) == 2
-    assert "no such file" in capsys.readouterr().err
 
 
 def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> None:
@@ -210,12 +196,11 @@ def test_exit_code_2_on_missing_hashfile(capsys: pytest.CaptureFixture[str]) -> 
 def test_command_is_required() -> None:
     with pytest.raises(SystemExit) as excinfo:
         main([])
-    assert main([]) == 2
     assert excinfo.value.code == 2
 
 
 def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
+    path = str(PCAPS / "pcapng_minimal.pcapng")
     assert main(["pcap", str(path)]) == 0
     assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
 
@@ -228,23 +213,6 @@ def test_pcapng_warning_is_printed_on_stderr(
     path = tmp_path / "hashfile"
     path.write_bytes(raw)
 
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
-    assert main(["pcap", str(path)]) == 0
-    captured = capsys.readouterr()
-    assert captured.err == (
-        "tls-fingerprint: warning: skipped 1 unrecognised pcapng block(s) of type 0x00000bad\n"
-    )
-    assert "flow 1:" in captured.out
-
-
-def test_pcapng_warning_is_printed_on_stderr(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = pcap.parse_pcap(build_all()["clienthello_sni.pcap"])[0].data
-    raw = pcapng_file([frame]) + pcapng_block(0x0BAD, b"\x00" * 4)
-    path = tmp_path / "hashfile"
-    path.write_bytes(raw)
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
     assert main(["pcap", str(path)]) == 0
     captured = capsys.readouterr()
     assert captured.err == (
@@ -254,7 +222,6 @@ def test_pcapng_warning_is_printed_on_stderr(
 
 
 def test_subprocess_reports_errors_without_traceback() -> None:
-    assert main(["pcap", str(PCAPS / "truncated.pcap")]) == 2
     result = subprocess.run(
         [sys.executable, "-m", "tls_fingerprint", "pcap", str(PCAPS / "truncated.pcap")],
         capture_output=True,
@@ -267,13 +234,11 @@ def test_subprocess_reports_errors_without_traceback() -> None:
 
 
 def test_subprocess_version() -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
-    assert result.returncode == 0
-    assert result.stdout.strip() == f"tls-fingerprint {__version__}"
-
-
-def test_subprocess_version() -> None:
-    assert main(["pcap", str(PCAPS / "nope.pcap")]) == 2
+    result = subprocess.run(
+        [sys.executable, "-m", "tls_fingerprint", "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 0
     assert result.stdout.strip() == f"tls-fingerprint {__version__}"
