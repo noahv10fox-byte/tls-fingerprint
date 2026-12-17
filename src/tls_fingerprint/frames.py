@@ -120,9 +120,6 @@ def _parse_ipv4(data: bytes, timestamp: float) -> Segment | None:
 def _parse_ipv6(data: bytes, timestamp: float) -> Segment | None:
     if len(data) < 40:
         return None
-    if data[6] != _IPPROTO_TCP:
-        # Extension headers are not walked; such packets are skipped.
-        return None
     payload_len = int.from_bytes(data[4:6], "big")
     end = len(data) if payload_len == 0 else min(len(data), 40 + payload_len)
     try:
