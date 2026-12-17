@@ -1,3 +1,8 @@
+## 0.17.3 (2026-12-17)
+
+- Remove dead branch in render_text output.
+- Validate IPv4 total length in frame decoding.
+
 ## 0.17.2 (2026-12-16)
 
 - Add `post_handshake_auth` field to TLS flows (presence of the
