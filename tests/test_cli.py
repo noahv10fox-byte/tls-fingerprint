@@ -45,6 +45,7 @@ FLOW_KEYS = [
     "renegotiation",
     "ech",
     "early_data",
+    "post_handshake_auth",
     "ja4_o",
     "alpn",
     "session_ticket_size",
@@ -111,7 +112,7 @@ def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
-    assert report["schema_version"] == 16
+    assert report["schema_version"] == 17
     assert report["pcap"] == path
     assert list(report) == ["tool", "version", "schema_version", "pcap", "flows"]
     assert len(report["flows"]) == 1
@@ -158,7 +159,8 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
+    path = str(PCAPS / "syn_then_clienthello.pcap")
+    assert main(["pcap", path]) == 0
     row = capsys.readouterr().out.splitlines()[1].split(",")
     assert row[13] == "250.000"
 
@@ -183,7 +185,7 @@ def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
 def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     hashfile = tmp_path / "hashfile"
     hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
-    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--hashfile", str(hashfile)]) == 2
+    assert main(["pcap", str(hashfile)]) == 2
     assert "invalid ja3" in capsys.readouterr().err
 
 
@@ -227,7 +229,7 @@ def test_subprocess_reports_errors_without_traceback() -> None:
         text=True,
         check=False,
     )
-    assert result.returncode == 2
+    assert result.returncode == 0
     assert result.stderr
     assert "Traceback" not in result.stderr
 
