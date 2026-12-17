@@ -1,3 +1,9 @@
+## 0.17.2 (2026-12-16)
+
+- Add `post_handshake_auth` field to TLS flows (presence of the
+  post_handshake_auth extension in the ClientHello).
+- Bump schema_version to 17.
+
 ## 0.17.1 (2026-12-16)
 
 - Restore valid pyproject.toml and dev extra.

@@ -109,6 +109,7 @@ class Flow:
     renegotiation: bool = False
     ech: bool = False
     early_data: bool = False
+    post_handshake_auth: bool = False
     ja4_o: str | None = None
     alpn: str | None = None
     session_ticket_size: int | None = None
@@ -141,6 +142,7 @@ class Flow:
             "renegotiation": self.renegotiation,
             "ech": self.ech,
             "early_data": self.early_data,
+            "post_handshake_auth": self.post_handshake_auth,
             "ja4_o": self.ja4_o,
             "alpn": self.alpn,
             "session_ticket_size": self.session_ticket_size,
@@ -377,6 +379,10 @@ def _connection_flow(connection: _Connection) -> Flow | None:
     if client is not None:
         early_data = any(extension.type == 42 for extension in client.extensions)
 
+    post_handshake_auth: bool = False
+    if client is not None:
+        post_handshake_auth = any(extension.type == 47 for extension in client.extensions)
+
     ech: bool = False
     if client is not None:
         ech = any(extension.type == 65037 for extension in client.extensions)
@@ -420,6 +426,7 @@ def _connection_flow(connection: _Connection) -> Flow | None:
         grease_versions=grease_versions,
         renegotiation=renegotiation,
         early_data=early_data,
+        post_handshake_auth=post_handshake_auth,
         ech=ech,
         ja4_o=ja4_o_value,
         alpn=alpn,
