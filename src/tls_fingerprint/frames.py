@@ -106,9 +106,9 @@ def _parse_ipv4(data: bytes, timestamp: float) -> Segment | None:
     # and reassembly is out of scope.
     if flags_fragment & 0x1FFF or flags_fragment & 0x2000:
         return None
-    if total_len and total_len < header_len:
+    if total_len and (total_len < header_len or total_len > len(data)):
         return None
-    end = len(data) if not total_len else min(len(data), total_len)
+    end = total_len if total_len else len(data)
     try:
         src_ip = str(ipaddress.IPv4Address(data[12:16]))
         dst_ip = str(ipaddress.IPv4Address(data[16:20]))
@@ -125,4 +125,30 @@ def _parse_ipv6(data: bytes, timestamp: float) -> Segment | None:
         return None
     payload_len = int.from_bytes(data[4:6], "big")
     end = len(data) if payload_len == 0 else min(len(data), 40 + payload_len)
+    try:
+        src_ip = str(ipaddress.IPv6Address(data[8:24]))
+        dst_ip = str(ipaddress.IPv6Address(data[24:40]))
+    except ipaddress.AddressValueError:  # pragma: no cover - 16 bytes are always valid
+        return None
     return _parse_tcp(data[40:end], src_ip, dst_ip, timestamp)
+
+
+def _parse_tcp(data: bytes, src_ip: str, dst_ip: str, timestamp: float) -> Segment | None:
+    if len(data) < 20:
+        return None
+    src_port = int.from_bytes(data[0:2], "big")
+    dst_port = int.from_bytes(data[2:4], "big")
+    seq = int.from_bytes(data[4:8], "big")
+    header_len = (data[12] >> 4) * 4
+    if header_len < 20 or header_len > len(data):
+        return None
+    return Segment(
+        src_ip=src_ip,
+        dst_ip=dst_ip,
+        src_port=src_port,
+        dst_port=dst_port,
+        seq=seq,
+        payload=data[header_len:],
+        flags=data[13],
+        timestamp=timestamp,
+    )
