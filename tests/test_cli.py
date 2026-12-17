@@ -158,7 +158,7 @@ def test_csv_report(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_csv_report_of_a_syn_flow(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "json"]) == 0
+    assert main(["pcap", str(PCAPS / "syn_then_clienthello.pcap"), "--format", "csv"]) == 0
     row = capsys.readouterr().out.splitlines()[1].split(",")
     assert row[13] == "250.000"
 
@@ -196,6 +196,12 @@ def test_command_is_required() -> None:
     with pytest.raises(SystemExit) as excinfo:
         main([])
     assert excinfo.value.code == 2
+
+
+def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
+    path = str(PCAPS / "pcapng_minimal.pcapng")
+    assert main(["pcap", str(PCAPS / "pcapng_minimal.pcapng")]) == 0
+    assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
 
 
 def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
