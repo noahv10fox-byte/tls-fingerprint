@@ -107,7 +107,7 @@ def test_no_tls_flows(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_json_report(capsys: pytest.CaptureFixture[str]) -> None:
     path = str(PCAPS / "client_server.pcap")
-    assert main(["pcap", path]) == 0
+    assert main(["pcap", path, "--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["tool"] == "tls-fingerprint"
     assert report["version"] == __version__
@@ -184,7 +184,7 @@ def test_exit_code_2_on_not_a_pcap(capsys: pytest.CaptureFixture[str]) -> None:
 def test_exit_code_2_on_bad_hashfile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     hashfile = tmp_path / "hashfile"
     hashfile.write_text("families:\n  - family: Broken\n    ja3: nope\n")
-    assert main(["pcap", str(PCAPS / "hashfile")]) == 2
+    assert main(["pcap", str(PCAPS / "client_server.pcap"), "--hashfile", str(hashfile)]) == 2
     assert "invalid ja3" in capsys.readouterr().err
 
 
@@ -201,7 +201,7 @@ def test_command_is_required() -> None:
 
 def test_pcapng_report(capsys: pytest.CaptureFixture[str]) -> None:
     path = str(PCAPS / "pcapng_minimal.pcapng")
-    assert main(["pcap", str(path)]) == 0
+    assert main(["pcap", str(PCAPS / path)]) == 0
     assert "flow 1: 10.0.0.10:50000 -> 10.0.0.20:443" in capsys.readouterr().out
 
 
