@@ -1,3 +1,7 @@
+## 0.17.4 (2026-12-17)
+
+- Walk common IPv6 extension headers when decoding TCP segments.
+
 ## 0.17.3 (2026-12-17)
 
 - Remove dead branch in render_text output.

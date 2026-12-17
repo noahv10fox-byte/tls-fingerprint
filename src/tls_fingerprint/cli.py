@@ -209,7 +209,7 @@ def _empty(value: int | float | None) -> str:
     return "-" if value is None else str(value)
 
 
-def render_csv(flow_list: list[Flow]) -> str:
+def render_csv(flow_list: list[Flow], ) -> str:
     """One line per flow, ready for a spreadsheet."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")

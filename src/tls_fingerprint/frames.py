@@ -130,7 +130,28 @@ def _parse_ipv6(data: bytes, timestamp: float) -> Segment | None:
         dst_ip = str(ipaddress.IPv6Address(data[24:40]))
     except ipaddress.AddressValueError:  # pragma: no cover - 16 bytes are always valid
         return None
-    return _parse_tcp(data[40:end], src_ip, dst_ip, timestamp)
+
+    # Walk common IPv6 extension headers (RFC 8200). Fragmented packets are
+    # skipped because reassembly is out of scope.
+    next_header = data[6]
+    offset = 40
+    for _ in range(8):
+        if next_header == _IPPROTO_TCP:
+            break
+        if next_header == 44:  # fragment header
+            return None
+        if next_header not in (0, 43, 60):  # hop-by-hop, routing, destination options
+            return None
+        if offset + 2 > end:
+            return None
+        next_header = data[offset]
+        header_len = (data[offset + 1] + 1) * 8
+        if header_len < 8 or offset + header_len > end:
+            return None
+        offset += header_len
+    if next_header != _IPPROTO_TCP or offset > end:
+        return None
+    return _parse_tcp(data[offset:end], src_ip, dst_ip, timestamp)
 
 
 def _parse_tcp(data: bytes, src_ip: str, dst_ip: str, timestamp: float) -> Segment | None:
