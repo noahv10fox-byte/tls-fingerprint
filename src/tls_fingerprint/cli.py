@@ -186,7 +186,6 @@ def render_text(path: str, flow_list: list[Flow], *, hash_labels: bool) -> str:
         return "\n".join(lines) + "\n"
 
     for index, flow in enumerate(flow_list, start=1):
-        lines = [f"pcap: {path}", f"flows: {len(flow_list)}"] if False else lines
         lines.append("")
         lines.append(
             f"flow {index}: {flow.src_ip}:{flow.src_port} -> {flow.dst_ip}:{flow.dst_port}"
